@@ -1,6 +1,7 @@
 bwbench-*
 /build
 /core
+/config.mk
 .clangd
 dat
 plots

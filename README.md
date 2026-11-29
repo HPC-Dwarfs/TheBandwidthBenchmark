@@ -49,8 +49,10 @@ make.
 
 3. **(Optional) Adjust configuration**
 
-   Edit `config.mk` to change the default problem size, enable OpenMP, set GPU
-   launch parameters, etc.
+   `config.mk` is not under version control. On the first `make` it is created
+   from `mk/config-default.mk` and the build stops so you can review it. Edit
+   `config.mk` to change the default problem size, enable OpenMP, set GPU
+   launch parameters, etc., then run `make` again.
 
 4. **Build**
 
@@ -78,7 +80,8 @@ make.
 
 ### CPU Build
 
-1. Configure the tool chain and additional options in `config.mk`:
+1. Configure the tool chain and additional options in `config.mk` (created from
+   `mk/config-default.mk` on the first `make`):
 
 ```make
 # Supported: GCC, CLANG, ICX, NVCC, HIP
