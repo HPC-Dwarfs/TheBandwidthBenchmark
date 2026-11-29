@@ -20,8 +20,8 @@ typedef enum { CONSTANT = 0, RANDOM } InitType;
   "  -h              Show this help text\n"                                              \
   "  -m <type>       Benchmark type: ws (default), tp, seq (CPU);\n"                    \
   "                  ws (default), l1, l2, sweep (GPU)\n"                                \
-  "  -s <long int>   Size in GB for allocated vectors\n"                                 \
-  "  -n <long int>   Number of iterations\n"                                             \
+  "  -s <float>      Size in GB (2^30 bytes) of all four vectors, e.g. 0.5\n"           \
+  "  -n <int>        Number of iterations (>= 2, the first one is a warm-up)\n"         \
   "  -i <type>       Data initialization type, can be constant, or random\n"             \
   "  -d <int>        (If GPU enabled) GPU ID to execute on\n"                           \
   "  -t <int>        (If GPU enabled) Thread block size\n"                               \

@@ -2,7 +2,7 @@
  * All rights reserved. This file is part of TheBandwidthBenchmark.
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
-#include "portability.h"
+#include "gpu-util.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,22 +13,6 @@ extern "C" {
 #include "kernels.h"
 #include "profiler.h"
 #include "util.h"
-}
-
-#define GPU_ERROR(ans)                                                         \
-  do {                                                                         \
-    gpuAssert((ans), __FILE__, __LINE__, true);                                \
-  } while (0)
-
-static inline void gpuAssert(cudaError_t code, const char *file, int line,
-                             bool abort) {
-  if (code != cudaSuccess) {
-    fprintf(stderr, "GPUassert: \"%s\" in %s:%d\n", cudaGetErrorString(code),
-            file, line);
-    if (abort) {
-      exit((int)code);
-    }
-  }
 }
 
 extern "C" {
@@ -75,7 +59,9 @@ static void gpuKernelSwitch(const VectorsType vec, const size_t N,
 // Run every streaming kernel for all launch configurations: thread block
 // sizes in steps of 64 and all possible numbers of thread blocks per SM. The
 // blocks per SM limit is enforced via dynamic shared memory (see
-// getSharedMemSize), which does not apply to the sum kernel.
+// getSharedMemSize), which does not apply to the sum kernel: sum is measured
+// once per block size and the NumThreadBlocks column holds its actual
+// resident blocks per SM.
 void runGPUSweep(VectorsType vec, const size_t N) {
   cudaDeviceProp prop;
   int deviceId;
@@ -93,6 +79,14 @@ void runGPUSweep(VectorsType vec, const size_t N) {
     gpuProfilerOpenFile(kernel, NULL);
 
     for (int tbSize = 64; tbSize <= maxThreadsPerBlock; tbSize += 64) {
+      if (kernel == SUM) {
+        THREAD_BLOCK_SIZE = tbSize;
+        THREAD_BLOCK_PER_SM = maxThreadsPerSM / tbSize;
+        gpuKernelSwitch(vec, N, kernel);
+        gpuProfilerPrintLine(N, Iterations, tbSize,
+                             sumActiveBlocksPerSM(tbSize), kernel);
+        continue;
+      }
       for (int tbPerSM = 1; tbPerSM <= maxBlocksPerSM; tbPerSM++) {
         if (tbSize * tbPerSM > maxThreadsPerSM) {
           break;

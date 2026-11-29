@@ -35,8 +35,9 @@ make.
 1. **Install a supported compiler**
    - GCC
    - Clang
-   - Intel ICC/ICX
+   - Intel ICX
    - NVCC (for CUDA builds)
+   - HIP (for AMD GPU builds)
 
 2. **Clone the repository**
 
@@ -62,7 +63,7 @@ make.
 5. **Usage**
 
    ```sh
-   ./bwBench-<TOOLCHAIN>
+   ./bwbench-<TOOLCHAIN>
    ```
 
    See the full [Usage](#usage) section for more details.
@@ -70,7 +71,7 @@ make.
    Get _Help_ on command line arguments:
 
    ```sh
-   ./bwBench-<TOOLCHAIN> -h
+   ./bwbench-<TOOLCHAIN> -h
    ```
 
 ## Build
@@ -80,7 +81,7 @@ make.
 1. Configure the tool chain and additional options in `config.mk`:
 
 ```make
-# Supported: GCC, CLANG, ICC, ICX
+# Supported: GCC, CLANG, ICX, NVCC, HIP
 TOOLCHAIN ?= GCC
 ENABLE_OPENMP ?= true
 ENABLE_LIKWID ?= false
@@ -90,10 +91,9 @@ DATA_TYPE ?= DP
 #Feature options
 # 4GB dataset for desktop systems
 OPTIONS  =  -DSIZE=125000000ull
-OPTIONS +=  -DNTIMES=100
 # 40GB dataset for server systems
 # OPTIONS  =  -DSIZE=1250000000ull
-# OPTIONS +=  -DNTIMES=10
+OPTIONS +=  -DNTIMES=10
 # Enable to enforce AVX512 streaming stores
 #OPTIONS +=  -DAVX512_INTRINSICS
 OPTIONS +=  -DARRAY_ALIGNMENT=64
@@ -118,10 +118,9 @@ have enough work vs overhead. If you suspect that the result should be better
 you may try to further increase the problem size. This can be done either by
 change the `SIZE` define or using the command line option `-s <SIZE>`. To
 compare to original stream results on X86 systems you have to ensure that
-streaming store instructions are used. For the ICC tool chain this is the
-default (Option `-qopt-streaming-stores=always`). If the configured tool chain
-does not generate streaming stores you can comment out `-DAVX512_INTRINSICS` on
-processors that support AVX512. This enables to use intrinsics instead of
+streaming store instructions are used. If the configured tool chain does not
+generate streaming stores you can enable `-DAVX512_INTRINSICS` on processors
+that support AVX512. This enables to use intrinsics instead of
 compiler generated code.
 
 - Build with:
@@ -167,11 +166,11 @@ make format
 
 ### GPU Build (NVIDIA CUDA)
 
-When building bwBench with CUDA support, several compile-time parameters can be
+When building bwbench with CUDA support, several compile-time parameters can be
 tuned to optimize performance on different NVIDIA GPU architectures.
 
 ```make
-# Supported: GCC, CLANG, ICX, NVCC
+# Supported: GCC, CLANG, ICX, NVCC, HIP
 TOOLCHAIN ?= NVCC
 ENABLE_OPENMP ?= false
 ENABLE_LIKWID ?= false
@@ -186,7 +185,7 @@ OPTIONS +=  -DTHREADBLOCKPERSM=2
 
 #### GPU Tuning Parameters
 
-##### `THREADBLOCKSIZE` (default = 1024)
+##### `THREADBLOCKSIZE` (default = half the maximum threads per SM)
 
 Defines the CUDA thread block size used for the benchmark kernels (i.e., the
 number of threads per block).
@@ -195,7 +194,7 @@ number of threads per block).
 - Larger block sizes may improve occupancy for some architectures, but not all GPUs benefit equally.
 - This parameter **has the highest priority** when determining the kernel launch configuration.
 
-##### `THREADBLOCKPERSM` (default = 2)
+##### `THREADBLOCKPERSM` (default = not limited)
 
 Defines the _requested_ number of thread blocks per Streaming Multiprocessor
 (SM). This allows you to control occupancy and tailor the workload to your
@@ -219,7 +218,7 @@ specific GPU.
 To run the benchmark call:
 
 ```sh
-./bwBench-<TOOLCHAIN> [Command-Line-Arguments]
+./bwbench-<TOOLCHAIN> [Command-Line-Arguments]
 ```
 
 ### Command Line Arguments
@@ -230,12 +229,12 @@ To run the benchmark call:
 | ------ | ------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `-h`   | —            | Show help text.                                                                                                             |
 | `-m`   | `<type>`     | Benchmark type. CPU builds:<br>• `ws` — Worksharing (default)<br>• `tp` — Throughput<br>• `seq` — Sequential<br>GPU builds:<br>• `ws` — Fixed size run (default)<br>• `l1` — L1 cache sweep<br>• `l2` — L2 cache sweep<br>• `sweep` — Sweep over thread block sizes and thread blocks per SM |
-| `-s`   | `<long int>` | Size (in GB) of the allocated vectors.                                                                                      |
-| `-n`   | `<long int>` | Number of iterations.                                                                                                       |
+| `-s`   | `<float>`    | Size in GB (2^30 bytes) of all four vectors together, fractions allowed (e.g. `0.5`).                                       |
+| `-n`   | `<int>`      | Number of iterations, at least 2 (the first one is a warm-up and excluded from the statistics).                             |
 | `-i`   | `<type>`     | Data initialization type. Valid values:<br>• `constant` (default) <br>• `random`                                            |
 | `-d`   | `<int>`      | _(GPU-enabled builds only)_ GPU ID on which the program should run. (default = 0)                                           |
-| `-t`  | `<int>`      | _(GPU-enabled builds only)_ Thread Block Size (default = 1024)                                                              |
-| `-b` | `<int>`      | _(GPU-enabled builds only)_ Thread Block per SM. (default = 2)                                                              |
+| `-t`   | `<int>`      | _(GPU-enabled builds only)_ Thread Block Size (default = half the maximum threads per SM)                                   |
+| `-b`   | `<int>`      | _(GPU-enabled builds only)_ Limit of resident thread blocks per SM, enforced via dynamic shared memory (default = no limit) |
 | `-T`   | `<seconds>`  | _(GPU-enabled builds only)_ Target runtime per measurement. Kernel repetitions are calibrated automatically per kernel.      |
 | `-r`   | `<long int>` | _(GPU-enabled builds only)_ Fixed number of back-to-back kernel launches per measurement (ignored if `-T` is given).        |
 | `-v`   | `<int>`      | _(GPU-enabled builds only)_ Vector width in elements per load/store: `1` (default), `2` or `4` (16 or 32 byte in double precision). Not used by `sum`. |
@@ -274,7 +273,7 @@ rate). `-T` and `-r` cannot be combined with these modes.
 * `-m l2`: L2 cache bandwidth. A large grid reads a shared buffer growing
   from below 1 MB to several GB, so the data shows the transition from L2 to
   device memory (`dat/L2.dat`). Needs up to about 2.6 GB (DP) of device memory
-  in addition to the benchmark arrays.
+  in addition to the benchmark arrays. Plot the result with `make plot_l2`.
 * `-m sweep`: runs all streaming kernels with the data set size given by
   `SIZE`/`-s` for every thread block size (steps of 64) and every possible
   number of thread blocks per SM (one file per kernel, e.g. `dat/Triad.dat`).
@@ -297,20 +296,25 @@ of only the main memory domain. See below for details on how to use those modes.
 **NOTICE:** The `seq` and `tp` modes may take up to 30m or more, depending on
 the system.
 
-These 2 modes performs a sweep over different array sizes ranging from N = 100
-until the **array size N** specified in `config.mk`.
+These 2 modes perform a sweep over different array sizes ranging from N = 100
+until the **array size N** specified in `config.mk` or with `-s`.
+
+In throughput mode every thread works on its own private copy of all arrays,
+initialized before the time measurement, and the sweep ends at N divided by
+the number of threads, so the total data set never exceeds the one of the
+worksharing mode. The reported data set size is the total of all threads.
 
 - **Sequential** - Runs TheBandwidthBenchmark in sequential mode for all kernels. Command to run in sequential mode:
 
 ```sh
-./bwBench-<TOOLCHAIN> -m seq
+./bwbench-<TOOLCHAIN> -m seq
 ```
 
 - **Throughput (Multi-threaded)** - Runs TheBandwidthBenchmark in multi-threaded mode for all kernels. Requires flag **ENABLE_OPENMP=true** in `config.mk`.
   Command to run in throughput mode:
 
 ```sh
-./bwBench-<TOOLCHAIN> -m tp
+./bwbench-<TOOLCHAIN> -m tp
 ```
 
 Each of these modes output the results for each individual kernel.
@@ -322,14 +326,14 @@ The output files will be created in the `./dat` directory.
 `Required:` **Gnuplot 5.2+**
 
 The user can visualize the outputs from the `./dat` directory using the provided
-gnuplot scripts. The scripts are located in `./gnuplot_script` directory where a
+gnuplot scripts. The scripts are located in `./gnuplot_scripts` directory where a
 bash file takes care of generating and executing the gnuplot commands. The plots
-can then be found in the `./plot` directory.
+can then be found in the `./plots` directory.
 
 There are 2 ways you can visualize the output:
 
-- **Plotting Array Size (N) vs Bandwidth (MB/s)** - this mode creates plot with
-  the Array Size (N) on x-axis and Bandwidth (MB/s) on y-axis. The Array size (N)
+- **Plotting Array Size (N) vs Bandwidth (GB/s)** - this mode creates plot with
+  the Array Size (N) on x-axis and Bandwidth (GB/s) on y-axis. The Array size (N)
   will be the same for each kernel. Use this makefile command to generate this
   type of plot:
 
@@ -337,8 +341,8 @@ There are 2 ways you can visualize the output:
 make plot
 ```
 
-- **Plotting Dataset Size (MB) vs Bandwidth (MB/s)** - this mode creates plot
-  with the Dataset Size (MB) on x-axis and Bandwidth (MB/s) on y-axis. The Dataset
+- **Plotting Dataset Size (MB) vs Bandwidth (GB/s)** - this mode creates plot
+  with the Dataset Size (MB) on x-axis and Bandwidth (GB/s) on y-axis. The Dataset
   size (MB) will be the different for each kernel. For example the total dataset
   for Init kernel will be 4x times less than the total dataset size for the STriad
   kernel.
@@ -354,7 +358,8 @@ into one plot.
 
 ### Thread pinning
 
-For threaded execution it is recommended to control thread affinity. We
+For threaded execution it is recommended to control thread affinity. On Linux
+the benchmark prints a warning if the OpenMP threads are not pinned. We
 recommend to use `likwid-pin` for setting the number of threads used and to
 control thread affinity:
 
@@ -375,21 +380,25 @@ Example output for threaded execution:
         threadid 140271446710016 -> core 3 - OK
 OpenMP enabled, running with 4 threads
 ----------------------------------------------------------------------------
-Function      Rate(MB/s)  Rate(MFlop/s)  Avg time     Min time     Max time
-Init:          22111.53    -             0.0148       0.0145       0.0165
-Sum:           46808.59    46808.59      0.0077       0.0068       0.0140
-Copy:          30983.06    -             0.0207       0.0207       0.0208
-Update:        43778.69    21889.34      0.0147       0.0146       0.0148
-Triad:         34476.64    22984.43      0.0282       0.0278       0.0305
-Daxpy:         45908.82    30605.88      0.0214       0.0209       0.0242
-STriad:        37502.37    18751.18      0.0349       0.0341       0.0388
-SDaxpy:        46822.63    23411.32      0.0281       0.0273       0.0325
+Function      Rate(GB/s)  Rate(GFlop/s)  Avg time     Min time     Max time
+Init              22.11      -          0.014800     0.014500     0.016500
+Sum               46.81        5.85     0.007700     0.006800     0.014000
+Copy              30.98      -          0.020700     0.020700     0.020800
+Update            43.78        2.74     0.014700     0.014600     0.014800
+Triad             34.48        2.87     0.028200     0.027800     0.030500
+Daxpy             45.91        3.83     0.021400     0.020900     0.024200
+STriad            37.50        2.34     0.034900     0.034100     0.038800
+SDaxpy            46.82        2.93     0.028100     0.027300     0.032500
 ----------------------------------------------------------------------------
 Solution Validates
 ```
 
-If `likwid-pin` is not available you can use the command line argument `-p
-compact` to enable internal pinning using the `OMP_PLACES` pragma.
+If `likwid-pin` is not available you can pin the threads with the standard
+OpenMP environment variables, e.g.:
+
+```sh
+OMP_NUM_THREADS=4 OMP_PLACES=cores OMP_PROC_BIND=close ./bwbench-GCC
+```
 
 
 ## Scaling runs

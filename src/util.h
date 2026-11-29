@@ -56,6 +56,10 @@ typedef struct {
   TBB_FLOAT *d;
 } VectorsType;
 
+// isfinite() may be folded to true under -ffast-math (-ffinite-math-only),
+// this checks the exponent bits instead. Defined in validate.c.
+extern int isFiniteValue(double x);
+
 #define DEBUG_MESSAGE debug_printf
 #define FPRINTF(...)                                                                     \
   if (fprintf(__VA_ARGS__) < 0) {                                                        \
