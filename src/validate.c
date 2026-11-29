@@ -19,12 +19,12 @@ void validateResults(const VectorsType vec, const size_t n, const size_t ITERS)
     return;
   }
 
-  /* reproduce initialization */
-  double aj           = INIT_A;
-  double bj           = INIT_B;
-  double cj           = INIT_C;
-  double dj           = INIT_D;
-  const double scalar = INIT_SCALAR;
+  /* reproduce initialization, using the precision of the arrays */
+  TBB_FLOAT aj           = INIT_A;
+  TBB_FLOAT bj           = INIT_B;
+  TBB_FLOAT cj           = INIT_C;
+  TBB_FLOAT dj           = INIT_D;
+  const TBB_FLOAT scalar = INIT_SCALAR;
 
   /* now execute timing loop */
   // Kernels repeated KernelReps[] times per measurement (GPU) are reproduced
@@ -45,19 +45,20 @@ void validateResults(const VectorsType vec, const size_t n, const size_t ITERS)
     }
   }
 
-  aj          = aj * (double)(n);
-  bj          = bj * (double)(n);
-  cj          = cj * (double)(n);
-  dj          = dj * (double)(n);
+  // Expected sums and observed sums are always computed in double precision
+  const double aexp = (double)aj * (double)(n);
+  const double bexp = (double)bj * (double)(n);
+  const double cexp = (double)cj * (double)(n);
+  const double dexp = (double)dj * (double)(n);
 
   double asum = 0.0;
   double bsum = 0.0;
   double csum = 0.0;
   double dsum = 0.0;
-  double *a   = vec.a;
-  double *b   = vec.b;
-  double *c   = vec.c;
-  double *d   = vec.d;
+  TBB_FLOAT *a = vec.a;
+  TBB_FLOAT *b = vec.b;
+  TBB_FLOAT *c = vec.c;
+  TBB_FLOAT *d = vec.d;
 
   for (size_t i = 0; i < n; i++) {
     asum += a[i];
@@ -68,27 +69,33 @@ void validateResults(const VectorsType vec, const size_t n, const size_t ITERS)
 
 #ifdef VERBOSE
   printf("Results Comparison: \n");
-  printf("        Expected  : %f %f %f \n", aj, bj, cj);
+  printf("        Expected  : %f %f %f \n", aexp, bexp, cexp);
   printf("        Observed  : %f %f %f \n", asum, bsum, csum);
 #endif
 
+  // Single precision results may differ in the last bits between host and
+  // device (e.g. fused multiply-add), hence the relaxed bound.
+#if PRECISION == 1
+  double epsilon = CHECK_MAX_EPSILON_SP;
+#else
   double epsilon = CHECK_MAX_EPSILON;
+#endif
 
-  if (ABS(aj - asum) / asum > epsilon) {
+  if (ABS(aexp - asum) / asum > epsilon) {
     printf("Failed Validation on array a[]\n");
-    printf("        Expected  : %f \n", aj);
+    printf("        Expected  : %f \n", aexp);
     printf("        Observed  : %f \n", asum);
-  } else if (ABS(bj - bsum) / bsum > epsilon) {
+  } else if (ABS(bexp - bsum) / bsum > epsilon) {
     printf("Failed Validation on array b[]\n");
-    printf("        Expected  : %f \n", bj);
+    printf("        Expected  : %f \n", bexp);
     printf("        Observed  : %f \n", bsum);
-  } else if (ABS(cj - csum) / csum > epsilon) {
+  } else if (ABS(cexp - csum) / csum > epsilon) {
     printf("Failed Validation on array c[]\n");
-    printf("        Expected  : %f \n", cj);
+    printf("        Expected  : %f \n", cexp);
     printf("        Observed  : %f \n", csum);
-  } else if (ABS(dj - dsum) / dsum > epsilon) {
+  } else if (ABS(dexp - dsum) / dsum > epsilon) {
     printf("Failed Validation on array d[]\n");
-    printf("        Expected  : %f \n", dj);
+    printf("        Expected  : %f \n", dexp);
     printf("        Observed  : %f \n", dsum);
   } else {
     printf("Solution Validates\n");

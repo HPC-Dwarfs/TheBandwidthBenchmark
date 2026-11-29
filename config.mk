@@ -2,6 +2,8 @@
 TOOLCHAIN ?= GCC
 ENABLE_OPENMP ?= true
 ENABLE_LIKWID ?= false
+# Floating point precision of the benchmark arrays: DP (double) or SP (single)
+DATA_TYPE ?= DP
 
 #Feature options
 # 4GB dataset for desktop systems

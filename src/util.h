@@ -35,11 +35,25 @@
 #define ABS(a) ((a) >= 0 ? (a) : -(a))
 #endif
 
+// Floating point type of the benchmark arrays, selected with DATA_TYPE in
+// config.mk (PRECISION=1: single, PRECISION=2: double).
+#ifndef PRECISION
+#define PRECISION 2
+#endif
+
+#if PRECISION == 1
+#define TBB_FLOAT float
+#define PRECISION_NAME "single"
+#else
+#define TBB_FLOAT double
+#define PRECISION_NAME "double"
+#endif
+
 typedef struct {
-  double *a;
-  double *b;
-  double *c;
-  double *d;
+  TBB_FLOAT *a;
+  TBB_FLOAT *b;
+  TBB_FLOAT *c;
+  TBB_FLOAT *d;
 } VectorsType;
 
 #define DEBUG_MESSAGE debug_printf

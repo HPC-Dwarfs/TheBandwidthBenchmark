@@ -19,5 +19,6 @@
 #define STARTSIZE 100
 #define EXPANSION 1.2
 #define CHECK_MAX_EPSILON 1.e-8
+#define CHECK_MAX_EPSILON_SP 1.e-5
 
 #define MAXSTRLEN 40

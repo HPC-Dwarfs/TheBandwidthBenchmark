@@ -230,7 +230,7 @@ To run the benchmark call:
 | `-b` | `<int>`      | _(GPU-enabled builds only)_ Thread Block per SM. (default = 2)                                                              |
 | `-T`   | `<seconds>`  | _(GPU-enabled builds only)_ Target runtime per measurement. Kernel repetitions are calibrated automatically per kernel.      |
 | `-r`   | `<long int>` | _(GPU-enabled builds only)_ Fixed number of back-to-back kernel launches per measurement (ignored if `-T` is given).        |
-| `-v`   | `<int>`      | _(GPU-enabled builds only)_ Vector width in doubles per load/store: `1` (default), `2` (16 byte) or `4` (32 byte). Not used by `sum`. |
+| `-v`   | `<int>`      | _(GPU-enabled builds only)_ Vector width in elements per load/store: `1` (default), `2` or `4` (16 or 32 byte in double precision). Not used by `sum`. |
 
 In default mode the benchmark will output the results similar to the STREAM
 benchmark. Results are validated (on GPUs the arrays are copied back to the host

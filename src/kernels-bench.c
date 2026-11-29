@@ -26,11 +26,11 @@ static void runMemoryHierarchySweeps(VectorsType vec, size_t N);
 static void kernelSwitch(
     const VectorsType vec, const size_t N, const size_t iter, const int kernel)
 {
-  double scalar = INIT_SCALAR;
-  double *a     = vec.a;
-  double *b     = vec.b;
-  double *c     = vec.c;
-  double *d     = vec.d;
+  TBB_FLOAT scalar = INIT_SCALAR;
+  TBB_FLOAT *a     = vec.a;
+  TBB_FLOAT *b     = vec.b;
+  TBB_FLOAT *c     = vec.c;
+  TBB_FLOAT *d     = vec.d;
 
   switch (kernel) {
   case INIT:
@@ -107,10 +107,10 @@ static size_t findIter(const VectorsType vec, size_t iter, const size_t problemS
   const double minTime      = 0.1;
   const double fallbackTime = 0.005;
   const double safetyFactor = 0.9;
-  double *a                 = vec.a;
-  double *b                 = vec.b;
-  double *c                 = vec.c;
-  double *d                 = vec.d;
+  TBB_FLOAT *a                 = vec.a;
+  TBB_FLOAT *b                 = vec.b;
+  TBB_FLOAT *c                 = vec.c;
+  TBB_FLOAT *d                 = vec.d;
 
   while (1) {
     double newtime = striadSeq(a, b, c, d, problemSize, iter);
@@ -169,16 +169,16 @@ void runBenchmarks(VectorsType vec, const size_t N)
     runMemoryHierarchySweeps(vec, N);
   }
 
-  const double scalar = INIT_SCALAR;
-  double *a           = vec.a;
-  double *b           = vec.b;
-  double *c           = vec.c;
-  double *d           = vec.d;
+  const TBB_FLOAT scalar = INIT_SCALAR;
+  TBB_FLOAT *a           = vec.a;
+  TBB_FLOAT *b           = vec.b;
+  TBB_FLOAT *c           = vec.c;
+  TBB_FLOAT *d           = vec.d;
   printf("Doing %zu repetitions per kernel\n", Iterations);
 
   for (int k = 0; k < Iterations; k++) {
     PROFILE(INIT, init(b, scalar, N));
-    const double tmp = a[10];
+    const TBB_FLOAT tmp = a[10];
     PROFILE(SUM, sum(a, N));
     a[10] = tmp;
     PROFILE(COPY, copy(c, a, N));

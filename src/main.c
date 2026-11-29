@@ -23,7 +23,7 @@
 
 int main(const int argc, char **argv)
 {
-  const size_t bytesPerWord = sizeof(double);
+  const size_t bytesPerWord = sizeof(TBB_FLOAT);
 
 #ifdef _OPENMP
   const size_t numThreads = omp_get_max_threads();
@@ -35,8 +35,8 @@ int main(const int argc, char **argv)
   parseArguments(argc, argv);
   allocateTimer();
 
-  // Round up N so each thread gets an 8-aligned chunk
-  const size_t alignment        = 8;
+  // Round up N so each thread gets a chunk that is a multiple of 64 bytes
+  const size_t alignment        = 64 / sizeof(TBB_FLOAT);
   const size_t perThread        = (N + numThreads - 1) / numThreads; // Ceiling division
   const size_t alignedPerThread = (perThread + alignment - 1) & ~(alignment - 1);
   N                             = alignedPerThread * numThreads;
@@ -46,6 +46,7 @@ int main(const int argc, char **argv)
   printf(HLINE);
   printf("Total allocated datasize: %8.2f MB\n",
       NUMVECTORS * (double)(bytesPerWord * N) * MILLIONTH);
+  printf("Floating point precision: %s\n", PRECISION_NAME);
 
 #ifdef _OPENMP
   printf("OpenMP enabled, running with %zu threads\n", numThreads);

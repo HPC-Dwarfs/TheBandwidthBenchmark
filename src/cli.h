@@ -28,8 +28,8 @@ typedef enum { CONSTANT = 0, RANDOM } InitType;
   "                  repetitions are calibrated automatically\n"                        \
   "  -r <long int>   (If GPU enabled) Fixed number of kernel repetitions per\n"          \
   "                  measurement (ignored if -T is given)\n"                          \
-  "  -v <int>        (If GPU enabled) Vector width for loads/stores in doubles:\n"     \
-  "                  1 (default), 2 (16 byte) or 4 (32 byte); not used by sum\n"
+  "  -v <int>        (If GPU enabled) Vector width for loads/stores in elements:\n"    \
+  "                  1 (default), 2 or 4; not used by sum\n"
 
 extern int BenchmarkType;
 extern bool Sequential;
