@@ -2,7 +2,7 @@
  * All rights reserved. This file is part of TheBandwidthBenchmark.
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
-#include "portability.h"
+#include "gpu-util.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,22 +13,6 @@ extern "C" {
 #include "kernels.h"
 #include "profiler.h"
 #include "util.h"
-}
-
-#define GPU_ERROR(ans)                                                         \
-  do {                                                                         \
-    gpuAssert((ans), __FILE__, __LINE__, true);                                \
-  } while (0)
-
-static inline void gpuAssert(cudaError_t code, const char *file, int line,
-                             bool abort) {
-  if (code != cudaSuccess) {
-    fprintf(stderr, "GPUassert: \"%s\" in %s:%d\n", cudaGetErrorString(code),
-            file, line);
-    if (abort) {
-      exit((int)code);
-    }
-  }
 }
 
 extern "C" {

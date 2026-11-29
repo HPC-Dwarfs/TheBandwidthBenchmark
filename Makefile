@@ -32,7 +32,7 @@ else
 DEFINES  += -DPRECISION=2
 endif
 include $(MAKE_DIR)/include_LIKWID.mk
-INCLUDES  += -I$(SRC_DIR)/includes -I$(BUILD_DIR)
+INCLUDES  += -I$(BUILD_DIR)
 
 VPATH     = $(SRC_DIR)
 ASM       = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/%.s,$(wildcard $(SRC_DIR)/*.c))
@@ -59,10 +59,10 @@ ${TARGET}: $(BUILD_DIR) .clangd $(OBJ) $(DATA_DIR)
 
 $(BUILD_DIR)/%.o:  %.c $(MAKE_DIR)/include_$(TOOLCHAIN).mk config.mk
 	$(info ===>  COMPILE  $@)
-	$(CC) -c $(CPPFLAGS) $(CFLAGS) $< -o $@
-	$(Q)$(CC) $(CPPFLAGS) -MT $(@:.d=.o) -MM  $< > $(BUILD_DIR)/$*.d
+	$(Q)$(CC) -c $(CPPFLAGS) $(CFLAGS) $< -o $@
+	$(Q)$(CC) $(CPPFLAGS) -MT $@ -MM  $< > $(BUILD_DIR)/$*.d
 
-$(BUILD_DIR)/%.o:  %.cu
+$(BUILD_DIR)/%.o:  %.cu $(MAKE_DIR)/include_$(TOOLCHAIN).mk config.mk
 	$(info ===>  COMPILE  $@)
 	$(Q)$(CC) -c $(CPPFLAGS) $(CFLAGS) $< -o $@
 	$(Q)$(CC) $(CPPFLAGS) -MT $@ -MM  $< > $(BUILD_DIR)/$*.d
@@ -71,7 +71,7 @@ $(BUILD_DIR)/%.s:  %.c
 	$(info ===>  GENERATE ASM  $@)
 	$(CC) -S $(CPPFLAGS) $(CFLAGS) $< -o $@
 
-.PHONY: clean distclean info asm format data plots
+.PHONY: clean distclean info asm format plot plot_dataset plot_l2
 
 clean:
 	$(info ===>  CLEAN)
@@ -102,6 +102,9 @@ plot: $(PLOTS_DIR)
 
 plot_dataset: $(PLOTS_DIR)
 	@./gnuplot_scripts/dataset_size_vs_bandwidth_plot.sh
+
+plot_l2: $(PLOTS_DIR)
+	@./gnuplot_scripts/l2_dataset_size_vs_bandwidth_plot.sh
 
 format:
 	@for src in $(SRC) ; do \

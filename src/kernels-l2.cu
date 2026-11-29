@@ -2,7 +2,7 @@
  * All rights reserved. This file is part of TheBandwidthBenchmark.
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
-#include "portability.h"
+#include "gpu-util.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -27,22 +27,6 @@ extern "C" {
 #ifndef GPU_L2_BLOCKSIZE
 #define GPU_L2_BLOCKSIZE 512
 #endif
-
-#define GPU_ERROR(ans)                                                         \
-  do {                                                                         \
-    gpuAssert((ans), __FILE__, __LINE__, true);                                \
-  } while (0)
-
-static inline void gpuAssert(cudaError_t code, const char *file, int line,
-                             bool abort) {
-  if (code != cudaSuccess) {
-    fprintf(stderr, "GPUassert: \"%s\" in %s:%d\n", cudaGetErrorString(code),
-            file, line);
-    if (abort) {
-      exit((int)code);
-    }
-  }
-}
 
 __global__ void l2Kernel(TBB_FLOAT *__restrict__ a,
                          const TBB_FLOAT *__restrict__ b, const int blockRun) {

@@ -35,6 +35,7 @@
 #define cudaEventDestroy hipEventDestroy
 
 #define curandState hiprandState
+#define curandStatePhilox4_32_10_t hiprandStatePhilox4_32_10_t
 #define curand_init hiprand_init
 #define curand_uniform hiprand_uniform
 

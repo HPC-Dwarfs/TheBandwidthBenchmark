@@ -13,7 +13,8 @@ VERSION  = --version
 # it x86 builds are limited to SSE2. On AArch64 -mcpu=native is equivalent.
 CFLAGS   = -O3 -ffast-math -march=native -std=c99 $(OPENMP)
 #CFLAGS   = -Ofast -fnt-store=aggressive  -std=c99 $(OPENMP) #AMD CLANG
-LFLAGS   = $(OPENMP)
+# -ffast-math at link time enables flush-to-zero/denormals-are-zero (GCC)
+LFLAGS   = -ffast-math $(OPENMP)
 DEFINES  = -D_GNU_SOURCE
 INCLUDES =
 # Uncomment for homebrew libomp on MacOS

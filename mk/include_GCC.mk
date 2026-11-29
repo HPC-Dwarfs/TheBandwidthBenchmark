@@ -10,7 +10,8 @@ VERSION  = --version
 # init loops with memcpy/memset calls, which may use non-temporal stores and
 # would measure different store semantics than the other kernels.
 CFLAGS   = -O3 -ffast-math -march=native -fno-tree-loop-distribute-patterns -std=c99 $(OPENMP)
-LFLAGS   = $(OPENMP)
+# -ffast-math at link time enables flush-to-zero/denormals-are-zero (GCC)
+LFLAGS   = -ffast-math $(OPENMP)
 DEFINES  = -D_GNU_SOURCE
 INCLUDES =
 LIBS     =

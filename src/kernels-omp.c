@@ -20,25 +20,37 @@
 #endif
 #endif
 
-#ifdef AVX512_INTRINSICS
-#define INCREMENT i += 8
-#else
-#define INCREMENT i++
-#endif
-
 static void initConstants(TBB_FLOAT *, TBB_FLOAT *, TBB_FLOAT *, TBB_FLOAT *, const size_t);
 static void initRandoms(TBB_FLOAT *, TBB_FLOAT *, TBB_FLOAT *, TBB_FLOAT *, const size_t);
 
+#ifdef AVX512_INTRINSICS
+// Explicit AVX-512 code with streaming stores, 8 doubles per iteration (N is
+// a multiple of 8 per thread, see main). Non-temporal stores are weakly
+// ordered, every thread fences its stores before the end of the region.
+#define HARNESS(kernel)                                                                  \
+  double start = getTimeStamp();                                                         \
+  _Pragma("omp parallel")                                                                \
+  {                                                                                      \
+    _Pragma("omp for schedule(static) nowait") for (size_t i = 0; i < N; i += 8)         \
+    {                                                                                    \
+      kernel;                                                                            \
+    }                                                                                    \
+    _mm_sfence();                                                                        \
+  }                                                                                      \
+  double end = getTimeStamp();                                                           \
+  return end - start;
+#else
 // Adding simd clause because ICX compiler does
 // not vectorise the code due to size_t dataype.
 #define HARNESS(kernel)                                                                  \
   double start = getTimeStamp();                                                         \
-  _Pragma("omp parallel for simd schedule(static)") for (size_t i = 0; i < N; INCREMENT) \
+  _Pragma("omp parallel for simd schedule(static)") for (size_t i = 0; i < N; i++)       \
   {                                                                                      \
     kernel;                                                                              \
   }                                                                                      \
   double end = getTimeStamp();                                                           \
   return end - start;
+#endif
 
 void allocateArrays(TBB_FLOAT **a, TBB_FLOAT **b, TBB_FLOAT **c, TBB_FLOAT **d, const size_t N)
 {
@@ -92,8 +104,7 @@ void initArrays(TBB_FLOAT *a, TBB_FLOAT *b, TBB_FLOAT *c, TBB_FLOAT *d, const si
 double init(TBB_FLOAT *restrict a, const TBB_FLOAT scalar, const size_t N)
 {
 #ifdef AVX512_INTRINSICS
-  __m512d vs =
-      _mm512_set_pd(scalar, scalar, scalar, scalar, scalar, scalar, scalar, scalar);
+  __m512d vs = _mm512_set1_pd(scalar);
 
   HARNESS(_mm512_stream_pd(&a[i], vs))
 #else
@@ -121,8 +132,7 @@ double sum(TBB_FLOAT *restrict a, const size_t N)
 double update(TBB_FLOAT *restrict a, const TBB_FLOAT scalar, const size_t N)
 {
 #ifdef AVX512_INTRINSICS
-  __m512d vs =
-      _mm512_set_pd(scalar, scalar, scalar, scalar, scalar, scalar, scalar, scalar);
+  __m512d vs = _mm512_set1_pd(scalar);
 
   HARNESS(__m512d prod = _mm512_mul_pd(_mm512_load_pd(&a[i]), vs);
       _mm512_stream_pd(&a[i], prod);)
@@ -147,8 +157,7 @@ double triad(TBB_FLOAT *restrict a,
     const size_t N)
 {
 #ifdef AVX512_INTRINSICS
-  __m512d vs =
-      _mm512_set_pd(scalar, scalar, scalar, scalar, scalar, scalar, scalar, scalar);
+  __m512d vs = _mm512_set1_pd(scalar);
 
   HARNESS(__m512d bvec = _mm512_load_pd(&b[i]);
       __m512d avec     = _mm512_fmadd_pd(_mm512_load_pd(&c[i]), vs, bvec);
@@ -177,8 +186,7 @@ double daxpy(
     TBB_FLOAT *restrict a, const TBB_FLOAT *restrict b, const TBB_FLOAT scalar, const size_t N)
 {
 #ifdef AVX512_INTRINSICS
-  __m512d vs =
-      _mm512_set_pd(scalar, scalar, scalar, scalar, scalar, scalar, scalar, scalar);
+  __m512d vs = _mm512_set1_pd(scalar);
 
   HARNESS(__m512d bvec = _mm512_load_pd(&b[i]);
       __m512d avec     = _mm512_fmadd_pd(bvec, vs, _mm512_load_pd(&a[i]));

@@ -2,7 +2,7 @@
  * All rights reserved. This file is part of TheBandwidthBenchmark.
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
-#include "portability.h"
+#include "gpu-util.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -19,22 +19,6 @@ extern "C" {
 static int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
                             const void *func);
 static void setBlockSize(void);
-}
-
-#define GPU_ERROR(ans)                                                         \
-  do {                                                                         \
-    gpuAssert((ans), __FILE__, __LINE__, true);                                \
-  } while (0)
-
-static inline void gpuAssert(cudaError_t code, const char *file, int line,
-                             bool abort) {
-  if (code != cudaSuccess) {
-    fprintf(stderr, "GPUassert: \"%s\" in %s:%d\n", cudaGetErrorString(code),
-            file, line);
-    if (abort) {
-      exit((int)code);
-    }
-  }
 }
 
 static inline unsigned int gridSize(size_t n, size_t perBlock) {
@@ -66,8 +50,9 @@ __global__ void init_randoms(TBB_FLOAT *__restrict__ a, TBB_FLOAT *__restrict__ 
     return;
   }
 
-  // Declare and initialize RNG state
-  curandState state;
+  // Philox has a cheap per-thread initialization, unlike the default
+  // XORWOW generator whose skip-ahead to subsequence tidx is expensive
+  curandStatePhilox4_32_10_t state;
   curand_init(seed, tidx, 0,
               &state); // seed, sequence number, offset, &state
 
@@ -424,9 +409,18 @@ double sum(TBB_FLOAT *__restrict__ a, const size_t N) {
   const size_t perBlock = SUM_ELEMS_PER_THREAD * (size_t)THREAD_BLOCK_SIZE;
   const unsigned int grid = gridSize(N, perBlock);
   const size_t reps = KernelReps[SUM];
-  TBB_FLOAT *al;
 
-  GPU_ERROR(cudaMalloc(&al, grid * sizeof(TBB_FLOAT)));
+  // Buffer for the per-block partial sums, kept across calls because
+  // cudaFree synchronizes the device
+  static TBB_FLOAT *al = NULL;
+  static unsigned int alCount = 0;
+  if (grid > alCount) {
+    if (al != NULL) {
+      GPU_ERROR(cudaFree(al));
+    }
+    GPU_ERROR(cudaMalloc(&al, grid * sizeof(TBB_FLOAT)));
+    alCount = grid;
+  }
 
   cudaEvent_t start, stop;
   GPU_ERROR(cudaEventCreate(&start));
@@ -443,8 +437,6 @@ double sum(TBB_FLOAT *__restrict__ a, const size_t N) {
   GPU_ERROR(cudaEventElapsedTime(&ms, start, stop));
   GPU_ERROR(cudaEventDestroy(start));
   GPU_ERROR(cudaEventDestroy(stop));
-
-  GPU_ERROR(cudaFree(al));
 
   return (double)ms * 1.0e-3;
 }
