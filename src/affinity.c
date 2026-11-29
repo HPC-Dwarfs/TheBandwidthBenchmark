@@ -6,6 +6,7 @@
 
 #ifdef _OPENMP
 
+#include <omp.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -72,6 +73,38 @@ void affinity_getmask(void)
     }
   }
   printf("\n");
+}
+
+// Returns 1 if the OpenMP threads are pinned, 0 if not. Threads count as
+// pinned if OpenMP binding is active (OMP_PROC_BIND/OMP_PLACES) or if every
+// thread is restricted to a single CPU (e.g. by likwid-pin).
+int affinity_threadsPinned(void)
+{
+  if (omp_get_proc_bind() != omp_proc_bind_false) {
+    return 1;
+  }
+
+  int unpinned = 0;
+#pragma omp parallel reduction(+ : unpinned)
+  {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    // pid 0 refers to the calling thread
+    if (sched_getaffinity(0, sizeof(cpu_set_t), &set) != 0 || CPU_COUNT(&set) > 1) {
+      unpinned++;
+    }
+  }
+  return unpinned == 0;
+}
+
+#endif /*_OPENMP*/
+#else /* !__linux__ */
+#ifdef _OPENMP
+
+// Thread affinity cannot be queried portably outside Linux: unknown
+int affinity_threadsPinned(void)
+{
+  return -1;
 }
 
 #endif /*_OPENMP*/

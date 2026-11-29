@@ -358,7 +358,8 @@ into one plot.
 
 ### Thread pinning
 
-For threaded execution it is recommended to control thread affinity. We
+For threaded execution it is recommended to control thread affinity. On Linux
+the benchmark prints a warning if the OpenMP threads are not pinned. We
 recommend to use `likwid-pin` for setting the number of threads used and to
 control thread affinity:
 

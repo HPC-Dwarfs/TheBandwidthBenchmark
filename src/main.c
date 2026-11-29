@@ -58,6 +58,11 @@ int main(const int argc, char **argv)
 
 #ifdef _OPENMP
   printf("OpenMP enabled, running with %zu threads\n", numThreads);
+  if (numThreads > 1 && affinity_threadsPinned() == 0) {
+    printf("Warning: OpenMP threads are not pinned, results may vary and NUMA "
+           "placement is not guaranteed.\n"
+           "         Use e.g. OMP_PLACES=cores OMP_PROC_BIND=close or likwid-pin.\n");
+  }
 
 #ifdef VERBOSE_AFFINITY
 #pragma omp parallel

@@ -11,6 +11,7 @@ extern int affinity_getProcessorId();
 extern void affinity_pinProcess(int);
 extern void affinity_pinThread(int);
 extern void affinity_getmask(void);
+extern int affinity_threadsPinned(void);
 
 #endif /*_OPENMP*/
 
