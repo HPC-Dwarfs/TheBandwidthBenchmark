@@ -36,6 +36,7 @@ typedef enum {
 } RegionType;
 
 extern double **Timings;
+extern size_t KernelReps[NUMREGIONS];
 extern void allocateTimer();
 extern void freeTimer();
 extern void profilerInit();

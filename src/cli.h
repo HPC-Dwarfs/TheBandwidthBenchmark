@@ -19,13 +19,21 @@ typedef enum { CONSTANT = 0, RANDOM } InitType;
   "  -s <long int>   Size in GB for allocated vectors\n"                                 \
   "  -n <long int>   Number of iterations\n"                                             \
   "  -i <type>       Data initialization type, can be constant, or random\n"             \
-  "  -d <int>        (If GPU enabled) GPU ID to execute on\n"
+  "  -d <int>        (If GPU enabled) GPU ID to execute on\n"                           \
+  "  -t <int>        (If GPU enabled) Thread block size\n"                               \
+  "  -b <int>        (If GPU enabled) Thread blocks per SM\n"                            \
+  "  -T <seconds>    (If GPU enabled) Target runtime per measurement, kernel\n"          \
+  "                  repetitions are calibrated automatically\n"                        \
+  "  -r <long int>   (If GPU enabled) Fixed number of kernel repetitions per\n"          \
+  "                  measurement (ignored if -T is given)\n"
 
 extern int BenchmarkType;
 extern bool Sequential;
 extern size_t N;
 extern size_t Iterations;
 extern int DataInitVariant;
+extern double TargetTime;
+extern size_t FixedReps;
 
 #if defined(_NVCC) || defined(_HIP)
 extern int CUDA_DEVICE;

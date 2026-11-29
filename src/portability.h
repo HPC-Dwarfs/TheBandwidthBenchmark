@@ -17,6 +17,15 @@
 #define cudaGetDeviceProperties hipGetDeviceProperties
 #define cudaOccupancyMaxActiveBlocksPerMultiprocessor                          \
   hipOccupancyMaxActiveBlocksPerMultiprocessor
+#define cudaGetLastError hipGetLastError
+#define cudaMemcpy hipMemcpy
+#define cudaMemcpyDeviceToHost hipMemcpyDeviceToHost
+#define cudaEvent_t hipEvent_t
+#define cudaEventCreate hipEventCreate
+#define cudaEventRecord hipEventRecord
+#define cudaEventSynchronize hipEventSynchronize
+#define cudaEventElapsedTime hipEventElapsedTime
+#define cudaEventDestroy hipEventDestroy
 
 #define curandState hiprandState
 #define curand_init hiprand_init

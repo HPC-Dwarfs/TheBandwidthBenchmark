@@ -3,6 +3,7 @@
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
 #include <float.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@ typedef struct {
 
 // double timings[NUMREGIONS][ITERS];
 double **Timings;
+size_t KernelReps[NUMREGIONS];
 FILE *ProfilerFile                  = NULL;
 char *DataDirectory                 = "dat\0";
 
@@ -73,7 +75,8 @@ void allocateTimer()
 {
   Timings = (double **)malloc(NUMREGIONS * sizeof(double *));
   for (int i = 0; i < NUMREGIONS; i++) {
-    Timings[i] = malloc(Iterations * sizeof(double));
+    Timings[i]    = malloc(Iterations * sizeof(double));
+    KernelReps[i] = 1;
   }
 }
 
@@ -183,17 +186,26 @@ void profilerPrint(const size_t N)
   }
 #endif
 
+  bool withReps = false;
+  for (int j = 0; j < NUMREGIONS; j++) {
+    if (KernelReps[j] > 1) {
+      withReps = true;
+    }
+  }
+
   printf(HLINE);
   printf("Function      Rate(GB/s)  Rate(GFlop/s)  Avg time     Min time     "
-         "Max time\n");
+         "Max time%s\n",
+      withReps ? "         Reps" : "");
 
   for (int j = 0; j < NUMREGIONS; j++) {
     computeStats(&avgtime, &maxtime, &mintime, j);
-    const double bytes = (double)Regions[j].words * sizeof(double) * (double)N;
-    const double flops = (double)Regions[j].flops * (double)N;
+    const double reps  = (double)KernelReps[j];
+    const double bytes = (double)Regions[j].words * sizeof(double) * (double)N * reps;
+    const double flops = (double)Regions[j].flops * (double)N * reps;
 
     if (flops > 0) {
-      printf("%-12s%11.2f %11.2f %11.4f  %11.4f  %11.4f\n",
+      printf("%-12s%11.2f %11.2f %12.6f %12.6f %12.6f",
           Regions[j].label,
           BILLIONTH * bytes / mintime,
           BILLIONTH * flops / mintime,
@@ -201,13 +213,17 @@ void profilerPrint(const size_t N)
           mintime,
           maxtime);
     } else {
-      printf("%-12s%11.2f      -      %11.4f  %11.4f  %11.4f\n",
+      printf("%-12s%11.2f      -      %12.6f %12.6f %12.6f",
           Regions[j].label,
           BILLIONTH * bytes / mintime,
           avgtime,
           mintime,
           maxtime);
     }
+    if (withReps) {
+      printf(" %12zu", KernelReps[j]);
+    }
+    printf("\n");
   }
   printf(HLINE);
 

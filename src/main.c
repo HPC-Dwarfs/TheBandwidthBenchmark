@@ -43,15 +43,15 @@ int main(const int argc, char **argv)
   const size_t numThreads = 1;
 #endif
 
+  profilerInit();
+  parseArguments(argc, argv);
+  allocateTimer();
+
   // Round up N so each thread gets an 8-aligned chunk
   const size_t alignment        = 8;
   const size_t perThread        = (N + numThreads - 1) / numThreads; // Ceiling division
   const size_t alignedPerThread = (perThread + alignment - 1) & ~(alignment - 1);
   N                             = alignedPerThread * numThreads;
-
-  profilerInit();
-  parseArguments(argc, argv);
-  allocateTimer();
 
   printf("\n");
   printf(BANNER);
@@ -80,6 +80,25 @@ int main(const int argc, char **argv)
   VectorsType vec;
   allocateArrays(&vec.a, &vec.b, &vec.c, &vec.d, N);
   initArrays(vec.a, vec.b, vec.c, vec.d, N);
+
+#if defined(_NVCC) || defined(_HIP)
+  if (TargetTime > 0.0) {
+    calibrateReps(vec.a, vec.b, vec.c, vec.d, N);
+    // calibration modified the arrays
+    initArrays(vec.a, vec.b, vec.c, vec.d, N);
+  } else if (FixedReps > 0) {
+    for (int k = 0; k < NUMREGIONS; k++) {
+      KernelReps[k] = FixedReps;
+    }
+  }
+  if (TargetTime > 0.0 || FixedReps > 0) {
+    printf("Kernel repetitions per measurement:");
+    for (int k = 0; k < NUMREGIONS; k++) {
+      printf(" %zu", KernelReps[k]);
+    }
+    printf("\n");
+  }
+#endif
 
 #if !defined(_NVCC) && !defined(_HIP)
   if (BenchmarkType == TP || BenchmarkType == SQ) {
@@ -111,7 +130,28 @@ int main(const int argc, char **argv)
     PROFILE(SDAXPY, sdaxpy(a, b, c, N));
   }
 
-#if !defined(_NVCC) && !defined(_HIP)
+#if defined(_NVCC) || defined(_HIP)
+  if (DataInitVariant == CONSTANT) {
+    VectorsType host;
+    host.a = (double *)malloc(N * sizeof(double));
+    host.b = (double *)malloc(N * sizeof(double));
+    host.c = (double *)malloc(N * sizeof(double));
+    host.d = (double *)malloc(N * sizeof(double));
+    if (!host.a || !host.b || !host.c || !host.d) {
+      printf("Skipping validation: not enough host memory\n");
+    } else {
+      copyToHost(host.a, vec.a, N);
+      copyToHost(host.b, vec.b, N);
+      copyToHost(host.c, vec.c, N);
+      copyToHost(host.d, vec.d, N);
+      check(host, N, Iterations);
+    }
+    free(host.a);
+    free(host.b);
+    free(host.c);
+    free(host.d);
+  }
+#else
   check(vec, N, Iterations);
 #endif
   profilerPrint(N);
@@ -134,14 +174,22 @@ void check(const VectorsType vec, const size_t n, const size_t ITERS)
   const double scalar = INIT_SCALAR;
 
   /* now execute timing loop */
+  // Kernels repeated KernelReps[] times per measurement (GPU) are reproduced
+  // accordingly; idempotent kernels need no repetition.
   for (int k = 0; k < ITERS; k++) {
     bj = scalar;
     cj = aj;
-    aj = aj * scalar;
+    for (size_t r = 0; r < KernelReps[UPDATE]; r++) {
+      aj = aj * scalar;
+    }
     aj = bj + (scalar * cj);
-    aj = aj + (scalar * bj);
+    for (size_t r = 0; r < KernelReps[DAXPY]; r++) {
+      aj = aj + (scalar * bj);
+    }
     aj = bj + (cj * dj);
-    aj = aj + (bj * cj);
+    for (size_t r = 0; r < KernelReps[SDAXPY]; r++) {
+      aj = aj + (bj * cj);
+    }
   }
 
   aj          = aj * (double)(n);

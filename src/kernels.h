@@ -19,7 +19,10 @@ extern double striad(
 extern double daxpy(double *a, const double *b, double scalar, size_t N);
 extern double sdaxpy(double *a, const double *b, const double *c, size_t N);
 
-#ifndef _NVCC
+#if defined(_NVCC) || defined(_HIP)
+extern void copyToHost(double *dst, const double *src, size_t N);
+extern void calibrateReps(double *a, double *b, double *c, double *d, size_t N);
+#else
 extern double initSeq(double *a, double scalar, size_t N, size_t iter);
 extern double updateSeq(double *a, double scalar, size_t N, size_t iter);
 extern double sumSeq(double *a, size_t N, size_t iter);

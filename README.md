@@ -228,9 +228,30 @@ To run the benchmark call:
 | `-d`   | `<int>`      | _(GPU-enabled builds only)_ GPU ID on which the program should run. (default = 0)                                           |
 | `-t`  | `<int>`      | _(GPU-enabled builds only)_ Thread Block Size (default = 1024)                                                              |
 | `-b` | `<int>`      | _(GPU-enabled builds only)_ Thread Block per SM. (default = 2)                                                              |
+| `-T`   | `<seconds>`  | _(GPU-enabled builds only)_ Target runtime per measurement. Kernel repetitions are calibrated automatically per kernel.      |
+| `-r`   | `<long int>` | _(GPU-enabled builds only)_ Fixed number of back-to-back kernel launches per measurement (ignored if `-T` is given).        |
 
 In default mode the benchmark will output the results similar to the STREAM
-benchmark. Results are validated.
+benchmark. Results are validated (on GPUs the arrays are copied back to the host
+for validation).
+
+### Long-running GPU measurements
+
+On modern GPUs a single kernel sweep over the default data set takes well below
+a millisecond. For power/energy measurements or sampling-based profiling it is
+often desirable that each timed region runs for seconds. With `-T <seconds>`
+every kernel is launched repeatedly back-to-back within one timed region; the
+number of repetitions is calibrated per kernel so that each measurement takes
+roughly the requested time:
+
+```sh
+./bwbench-NVCC -T 1
+```
+
+Alternatively `-r <n>` uses a fixed repetition count for all kernels. The
+reported times are then the duration of the complete region (all repetitions),
+and the bandwidth accounts for all repetitions. A `Reps` column is added to the
+output. Timing on the GPU uses CUDA/HIP events.
 
 ---
 

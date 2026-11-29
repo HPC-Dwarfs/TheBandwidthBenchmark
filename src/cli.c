@@ -26,13 +26,15 @@ int THREAD_BLOCK_SIZE       = 2;
 int THREAD_BLOCK_SIZE_SET   = 0;
 int THREAD_BLOCK_PER_SM_SET = 0;
 #endif
+double TargetTime           = 0.0;
+size_t FixedReps            = 0;
 
 void parseArguments(int argc, char **argv)
 {
   int co;
   opterr = 0;
 
-  while ((co = getopt(argc, argv, "hm:s:n:i:d:t:b:")) != -1) {
+  while ((co = getopt(argc, argv, "hm:s:n:i:d:t:b:T:r:")) != -1) {
     switch (co) {
     case 'h': {
       printf(HELPTEXT);
@@ -128,6 +130,30 @@ void parseArguments(int argc, char **argv)
       }
       THREAD_BLOCK_PER_SM     = (int)val;
       THREAD_BLOCK_PER_SM_SET = 1;
+      break;
+    }
+
+    case 'T': {
+      char *end;
+      errno            = 0;
+      const double val = strtod(optarg, &end);
+      if (*end != '\0' || errno != 0 || val <= 0.0) {
+        fprintf(stderr, "Invalid target runtime: %s\n", optarg);
+        exit(1);
+      }
+      TargetTime = val;
+      break;
+    }
+
+    case 'r': {
+      char *end;
+      errno          = 0;
+      const long val = strtol(optarg, &end, 10);
+      if (*end != '\0' || errno != 0 || val < 1) {
+        fprintf(stderr, "Invalid number of repetitions: %s\n", optarg);
+        exit(1);
+      }
+      FixedReps = (size_t)val;
       break;
     }
 #endif
