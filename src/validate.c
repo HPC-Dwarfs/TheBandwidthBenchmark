@@ -2,6 +2,7 @@
  * All rights reserved. This file is part of TheBandwidthBenchmark.
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
+#include <math.h>
 #include <stdio.h>
 
 #include "cli.h"
@@ -9,6 +10,21 @@
 #include "kernels.h"
 #include "profiler.h"
 #include "util.h"
+
+// Relative deviation check, written so that NaN fails instead of passing
+static int checkArray(
+    const char *name, const double expected, const double observed, const double epsilon)
+{
+  const double err = expected != 0.0 ? ABS(expected - observed) / ABS(expected)
+                                     : ABS(observed);
+  if (!(err <= epsilon)) {
+    printf("Failed Validation on array %s[]\n", name);
+    printf("        Expected  : %e \n", expected);
+    printf("        Observed  : %e \n", observed);
+    return 0;
+  }
+  return 1;
+}
 
 // Compare the array contents after the benchmark run against the expected
 // values (only for constant initialization). On GPUs the arrays have to be
@@ -51,6 +67,17 @@ void validateResults(const VectorsType vec, const size_t n, const size_t ITERS)
   const double cexp = (double)cj * (double)(n);
   const double dexp = (double)dj * (double)(n);
 
+  // With many kernel repetitions (-T, -r) the values grow by a factor of about
+  // 0.1 * repetitions per iteration and can exceed the floating point range.
+  // The arrays then hold inf and cannot be validated.
+  if (!isfinite(aexp) || !isfinite(bexp) || !isfinite(cexp) || !isfinite(dexp)) {
+    printf("Skipping validation: expected values exceed the %s precision range "
+           "with %zu iterations and the chosen repetitions (reduce -n, -T or -r)\n",
+        PRECISION_NAME,
+        ITERS);
+    return;
+  }
+
   double asum = 0.0;
   double bsum = 0.0;
   double csum = 0.0;
@@ -81,23 +108,8 @@ void validateResults(const VectorsType vec, const size_t n, const size_t ITERS)
   double epsilon = CHECK_MAX_EPSILON;
 #endif
 
-  if (ABS(aexp - asum) / asum > epsilon) {
-    printf("Failed Validation on array a[]\n");
-    printf("        Expected  : %f \n", aexp);
-    printf("        Observed  : %f \n", asum);
-  } else if (ABS(bexp - bsum) / bsum > epsilon) {
-    printf("Failed Validation on array b[]\n");
-    printf("        Expected  : %f \n", bexp);
-    printf("        Observed  : %f \n", bsum);
-  } else if (ABS(cexp - csum) / csum > epsilon) {
-    printf("Failed Validation on array c[]\n");
-    printf("        Expected  : %f \n", cexp);
-    printf("        Observed  : %f \n", csum);
-  } else if (ABS(dexp - dsum) / dsum > epsilon) {
-    printf("Failed Validation on array d[]\n");
-    printf("        Expected  : %f \n", dexp);
-    printf("        Observed  : %f \n", dsum);
-  } else {
+  if (checkArray("a", aexp, asum, epsilon) && checkArray("b", bexp, bsum, epsilon) &&
+      checkArray("c", cexp, csum, epsilon) && checkArray("d", dexp, dsum, epsilon)) {
     printf("Solution Validates\n");
   }
 }
