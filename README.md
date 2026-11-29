@@ -18,7 +18,6 @@ results measured with TheBandwidthBenchmark is available in the
 - [Benchmark modes](#benchmark-modes)
 - [Analysis](#analysis)
 - [Development](#development)
-- [Caveats](#caveats)
 - [License](#license)
 
 ## Kernels
@@ -117,7 +116,8 @@ Notes:
 - To compare with original STREAM results on x86 systems you must make sure
   that streaming store instructions are used. If your toolchain does not
   generate them, enable `-DAVX512_INTRINSICS` on processors that support
-  AVX-512. Check the generated code with `make asm`.
+  AVX-512. Check the generated code with `make asm`. Do not use streaming
+  stores when measuring cache bandwidth in the sequential or throughput modes.
 
 ## Building
 
@@ -137,9 +137,15 @@ Compiler flags are set in `mk/include_<TOOLCHAIN>.mk`.
 | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `GCC`       | `gcc`    | `-march=native`. `-fno-tree-loop-distribute-patterns` stops GCC from replacing the Copy and Init loops with `memcpy`/`memset` calls. |
 | `CLANG`     | `clang`  | `-march=native`. On macOS with Apple clang see [macOS](#macos).                                                                      |
-| `ICX`       | `icx`    | `-xHost -qopt-zmm-usage=high -ffreestanding`, static linking. Set `ENABLE_LTO=true` for `-ipo`. See [Caveats](#caveats).             |
+| `ICX`       | `icx`    | `-xHost -qopt-zmm-usage=high -ffreestanding`, static linking. Set `ENABLE_LTO=true` for `-ipo`. See below.                           |
 | `NVCC`      | `nvcc`   | Builds for sm_80 (A100), sm_86 (A40), sm_90 (H100), sm_100 (B200), sm_103 (B300, needs CUDA ≥ 12.9) plus PTX. Edit `NVCCFLAGS`.      |
 | `HIP`       | `hipcc`  | `HIP_ARCH = --offload-arch=native` by default. Set e.g. `--offload-arch=gfx90a` (MI250X) or `gfx942` (MI300) to cross-compile.       |
+
+With `ICX`, compiler-generated streaming stores are off by default. To enable
+them, add `-qopt-streaming-stores=always` and remove `-ffreestanding` in
+`mk/include_ICX.mk`. With `-ffreestanding` icx does not emit non-temporal
+store instructions but calls `__libirc_nontemporal_store@PLT` instead
+(observed with oneAPI 2023.2.0).
 
 ### macOS
 
@@ -437,22 +443,6 @@ bear -- make
 
 Format the sources with `make format` (uses `.clang-format`) before
 submitting changes.
-
-## Caveats
-
-Known issues with specific compilers:
-
-- Intel oneAPI DPC++/C++ Compiler (observed with 2023.2.0, icx/icpx):
-  - Non-temporal (streaming) stores are left to the user. To get NT stores
-    with `-qopt-streaming-stores=always` you must remove `-ffreestanding`,
-    which is set in `mk/include_ICX.mk` by default. With `-ffreestanding`
-    the compiler does not emit NT instructions but calls
-    `__libirc_nontemporal_store@PLT`.
-  - In throughput mode with OpenMP, icx/icpx does not respect the
-    `nontemporal()` clause of the OpenMP `simd` directive.
-
-  We recommend not using NT stores when measuring cache bandwidth with the
-  sequential or throughput mode.
 
 ## License
 
