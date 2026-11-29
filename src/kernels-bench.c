@@ -19,7 +19,7 @@ static void kernelSwitch(VectorsType vec, size_t N, size_t iter, int kernel);
 static void runMemoryHierarchySweeps(VectorsType vec, size_t N);
 
 #define RUN_KERNEL(operation, label, ...)                                                \
-  for (int k = 0; k < Iterations; k++) {                                                 \
+  for (size_t k = 0; k < Iterations; k++) {                                              \
     Timings[label][k] = operation(__VA_ARGS__);                                          \
   }
 
@@ -142,7 +142,10 @@ static size_t findIter(const VectorsType vec, size_t iter, const size_t problemS
 
 static void runMemoryHierarchySweeps(VectorsType vec, const size_t N)
 {
+  // Timings was allocated for the -n iterations, resize it for the sweep
+  freeTimer();
   Iterations = INCACHE_REPS;
+  allocateTimer();
   printf("Running memory hierarchy sweeps\n");
   printf("Using %zu repetitions per measurement.\n", Iterations);
 
@@ -160,6 +163,7 @@ static void runMemoryHierarchySweeps(VectorsType vec, const size_t N)
 
     profilerCloseFile();
   }
+  freeTimer();
   exit(EXIT_SUCCESS);
 }
 
@@ -176,7 +180,7 @@ void runBenchmarks(VectorsType vec, const size_t N)
   TBB_FLOAT *d           = vec.d;
   printf("Doing %zu repetitions per kernel\n", Iterations);
 
-  for (int k = 0; k < Iterations; k++) {
+  for (size_t k = 0; k < Iterations; k++) {
     PROFILE(INIT, init(b, scalar, N));
     const TBB_FLOAT tmp = a[10];
     PROFILE(SUM, sum(a, N));

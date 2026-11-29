@@ -3,6 +3,9 @@
  * Use of this source code is governed by a MIT style
  * license that can be found in the LICENSE file. */
 #include <stdio.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "allocate.h"
 #include "cli.h"
@@ -62,14 +65,17 @@ void initRandoms(TBB_FLOAT *a, TBB_FLOAT *b, TBB_FLOAT *c, TBB_FLOAT *d, const s
 
 #pragma omp parallel
   {
-    unsigned int seed = time(NULL); // unique seed per thread
+    unsigned int seed = (unsigned int)time(NULL);
+#ifdef _OPENMP
+    seed ^= (unsigned int)omp_get_thread_num() * 0x9E3779B9u; // unique seed per thread
+#endif
 
 #pragma omp for schedule(static)
     for (size_t i = 0; i < N; i++) {
-      a[i] = (TBB_FLOAT)rand_r(&seed) / RAND_MAX;
-      b[i] = (TBB_FLOAT)rand_r(&seed) / RAND_MAX;
-      c[i] = (TBB_FLOAT)rand_r(&seed) / RAND_MAX;
-      d[i] = (TBB_FLOAT)rand_r(&seed) / RAND_MAX;
+      a[i] = (TBB_FLOAT)((double)rand_r(&seed) / RAND_MAX);
+      b[i] = (TBB_FLOAT)((double)rand_r(&seed) / RAND_MAX);
+      c[i] = (TBB_FLOAT)((double)rand_r(&seed) / RAND_MAX);
+      d[i] = (TBB_FLOAT)((double)rand_r(&seed) / RAND_MAX);
     }
   }
 }
@@ -95,9 +101,9 @@ double init(TBB_FLOAT *restrict a, const TBB_FLOAT scalar, const size_t N)
 #endif
 }
 
-TBB_FLOAT sum(TBB_FLOAT *restrict a, const size_t N)
+double sum(TBB_FLOAT *restrict a, const size_t N)
 {
-  TBB_FLOAT sum         = 0.0;
+  TBB_FLOAT sum = 0.0;
 
   const double start = getTimeStamp();
 #pragma omp parallel for reduction(+ : sum) schedule(static)

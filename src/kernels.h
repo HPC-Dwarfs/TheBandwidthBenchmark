@@ -12,7 +12,7 @@
 extern void allocateArrays(TBB_FLOAT **a, TBB_FLOAT **b, TBB_FLOAT **c, TBB_FLOAT **d, size_t N);
 extern void initArrays(TBB_FLOAT *a, TBB_FLOAT *b, TBB_FLOAT *c, TBB_FLOAT *d, size_t N);
 extern double init(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N);
-extern TBB_FLOAT sum(TBB_FLOAT *a, size_t N);
+extern double sum(TBB_FLOAT *a, size_t N);
 extern double update(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N);
 extern double copy(TBB_FLOAT *a, const TBB_FLOAT *b, size_t N);
 extern double triad(TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, TBB_FLOAT scalar, size_t N);
@@ -23,6 +23,10 @@ extern double sdaxpy(TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, size_
 
 extern void runBenchmarks(VectorsType vec, size_t N);
 extern void validateResults(VectorsType vec, size_t N, size_t iter);
+extern int validationExpected(size_t iter, TBB_FLOAT expected[4], double *tolerance);
+extern size_t validateArray(
+    const char *name, const TBB_FLOAT *x, size_t n, TBB_FLOAT expected, double tolerance);
+extern void validationSkipped(size_t iter);
 
 #ifdef _GPU
 extern void reinitSweepBuffers(

@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -30,12 +31,43 @@ int VecWidth                = 1;
 double TargetTime           = 0.0;
 size_t FixedReps            = 0;
 
+// Parse an unsigned integer option argument in [min, max], exit on error.
+static size_t parseSizeT(const int opt, const char *arg, const size_t min, const size_t max)
+{
+  char *end;
+  const char *p = arg;
+  while (isspace((unsigned char)*p)) {
+    p++;
+  }
+  errno                        = 0;
+  const unsigned long long val = strtoull(p, &end, INT_BASE);
+  if (*p == '-' || end == p || *end != '\0' || errno != 0 || val < min || val > max) {
+    FPRINTF(stderr, "Invalid value for -%c: %s\n", opt, arg);
+    exit(EXIT_FAILURE);
+  }
+  return (size_t)val;
+}
+
+// Parse a positive, finite floating point option argument, exit on error.
+static double parsePositiveDouble(const int opt, const char *arg)
+{
+  char *end;
+  errno            = 0;
+  const double val = strtod(arg, &end);
+  if (end == arg || *end != '\0' || errno != 0 || !isFiniteValue(val) || val <= 0.0) {
+    FPRINTF(stderr, "Invalid value for -%c: %s\n", opt, arg);
+    exit(EXIT_FAILURE);
+  }
+  return val;
+}
+
 void parseArguments(int argc, char **argv)
 {
   int co;
   opterr = 0;
 
-  while ((co = getopt(argc, argv, "hm:s:n:i:d:t:b:T:r:v:")) != -1) {
+  // Leading ':' makes getopt return ':' for a missing option argument
+  while ((co = getopt(argc, argv, ":hm:s:n:i:d:t:b:T:r:v:")) != -1) {
     switch (co) {
     case 'h': {
       printf(HELPTEXT);
@@ -54,7 +86,7 @@ void parseArguments(int argc, char **argv)
         BenchmarkType = SQ;
         Sequential    = true;
       } else {
-        printf("Unknown bench type %s. Use: ws, tp, seq\n", optarg);
+        FPRINTF(stderr, "Unknown bench type %s. Use: ws, tp, seq\n", optarg);
         exit(EXIT_FAILURE);
       }
 #else
@@ -65,7 +97,7 @@ void parseArguments(int argc, char **argv)
       } else if (strcmp(optarg, "sweep") == 0) {
         BenchmarkType = GPU_SWEEP;
       } else {
-        printf("Unknown GPU bench type %s. Use: ws, l1, l2, sweep\n", optarg);
+        FPRINTF(stderr, "Unknown GPU bench type %s. Use: ws, l1, l2, sweep\n", optarg);
         exit(EXIT_FAILURE);
       }
 #endif
@@ -73,25 +105,24 @@ void parseArguments(int argc, char **argv)
     }
 
     case 's': {
-      char *end;
-      errno = 0;
-      N     = strtol(optarg, &end, INT_BASE);
-      N     = (N * GIGA) / (4 * sizeof(TBB_FLOAT)); // Convert GB to number of elements
-      if (*end != '\0' || errno != 0) {
-        FPRINTF(stderr, "Invalid numeric value for -s: %s\n", optarg);
+      // Size in GB (2^30 bytes) for all NUMVECTORS arrays together
+      const double gb    = parsePositiveDouble(co, optarg);
+      const double bytes = gb * (double)GIGA;
+      if (bytes >= (double)(SIZE_MAX / 2)) {
+        FPRINTF(stderr, "Invalid value for -s: %s (too large)\n", optarg);
+        exit(EXIT_FAILURE);
+      }
+      N = (size_t)(bytes / (NUMVECTORS * sizeof(TBB_FLOAT)));
+      if (N < 1) {
+        FPRINTF(stderr, "Invalid value for -s: %s (too small)\n", optarg);
         exit(EXIT_FAILURE);
       }
       break;
     }
 
     case 'n': {
-      char *end;
-      errno      = 0;
-      Iterations = strtol(optarg, &end, INT_BASE);
-      if (*end != '\0' || errno != 0) {
-        FPRINTF(stderr, "Invalid numeric value for -n: %s\n", optarg);
-        exit(EXIT_FAILURE);
-      }
+      // The first iteration is a warm-up excluded from the statistics
+      Iterations = parseSizeT(co, optarg, 2, INT_MAX);
       break;
     }
 
@@ -101,7 +132,7 @@ void parseArguments(int argc, char **argv)
       } else if (strcmp(optarg, "random") == 0) {
         DataInitVariant = RANDOM;
       } else {
-        printf("Invalid data initialization type %s\n", optarg);
+        FPRINTF(stderr, "Invalid data initialization type %s\n", optarg);
         exit(EXIT_FAILURE);
       }
       break;
@@ -109,90 +140,55 @@ void parseArguments(int argc, char **argv)
 
 #ifdef _GPU
     case 'd': {
-      char *end;
-      errno          = 0;
-      const long val = strtol(optarg, &end, 10);
-      if (*end != '\0' || errno != 0 || val < 0 || val > INT_MAX) {
-        fprintf(stderr, "Invalid CUDA device ID: %s\n", optarg);
-        exit(1);
-      }
-      CUDA_DEVICE = (int)val;
-
+      CUDA_DEVICE = (int)parseSizeT(co, optarg, 0, INT_MAX);
       break;
     }
 
     case 't': {
-      char *end;
-      errno          = 0;
-      const long val = strtol(optarg, &end, 10);
-      if (*end != '\0' || errno != 0 || val < 0 || val > INT_MAX) {
-        fprintf(stderr, "Invalid Thread Block Size: %s\n", optarg);
-        exit(1);
-      }
-      THREAD_BLOCK_SIZE     = (int)val;
+      THREAD_BLOCK_SIZE     = (int)parseSizeT(co, optarg, 1, INT_MAX);
       THREAD_BLOCK_SIZE_SET = 1;
       break;
     }
 
     case 'b': {
-      char *end;
-      errno          = 0;
-      const long val = strtol(optarg, &end, 10);
-      if (*end != '\0' || errno != 0 || val < 0 || val > INT_MAX) {
-        fprintf(stderr, "Invalid Thread Blocks per SM: %s\n", optarg);
-        exit(1);
-      }
-      THREAD_BLOCK_PER_SM     = (int)val;
+      THREAD_BLOCK_PER_SM     = (int)parseSizeT(co, optarg, 1, INT_MAX);
       THREAD_BLOCK_PER_SM_SET = 1;
       break;
     }
 
     case 'T': {
-      char *end;
-      errno            = 0;
-      const double val = strtod(optarg, &end);
-      if (*end != '\0' || errno != 0 || val <= 0.0) {
-        fprintf(stderr, "Invalid target runtime: %s\n", optarg);
-        exit(1);
-      }
-      TargetTime = val;
+      TargetTime = parsePositiveDouble(co, optarg);
       break;
     }
 
     case 'r': {
-      char *end;
-      errno          = 0;
-      const long val = strtol(optarg, &end, 10);
-      if (*end != '\0' || errno != 0 || val < 1) {
-        fprintf(stderr, "Invalid number of repetitions: %s\n", optarg);
-        exit(1);
-      }
-      FixedReps = (size_t)val;
+      FixedReps = parseSizeT(co, optarg, 1, SIZE_MAX);
       break;
     }
 
     case 'v': {
-      char *end;
-      errno          = 0;
-      const long val = strtol(optarg, &end, 10);
-      if (*end != '\0' || errno != 0 ||
-          (val != 0 && val != 1 && val != 2 && val != 4)) {
-        fprintf(stderr, "Invalid vector width: %s (allowed: 1, 2, 4)\n", optarg);
-        exit(1);
+      const size_t val = parseSizeT(co, optarg, 0, 4);
+      if (val == 3) {
+        FPRINTF(stderr, "Invalid vector width: %s (allowed: 1, 2, 4)\n", optarg);
+        exit(EXIT_FAILURE);
       }
       VecWidth = val == 0 ? 1 : (int)val; /* 0 accepted as alias for 1 */
       break;
     }
 #endif
 
+    case ':': {
+      FPRINTF(stderr, "Option -%c requires an argument.\n", optopt);
+      exit(EXIT_FAILURE);
+    }
+
     case '?': {
-      if (optopt == 'c') {
-        FPRINTF(stderr, "Option -%c requires an argument.\n", optopt);
-      } else if (isprint(optopt)) {
-        FPRINTF(stderr, "Unknown option `-%c'.\n", optopt);
-      } else
+      if (isprint(optopt)) {
+        FPRINTF(stderr, "Unknown option `-%c'. Use -h for help.\n", optopt);
+      } else {
         FPRINTF(stderr, "Unknown option character `\\x%x'.\n", optopt);
-      exit(1);
+      }
+      exit(EXIT_FAILURE);
     }
 
     default:
@@ -200,7 +196,10 @@ void parseArguments(int argc, char **argv)
     }
   }
 
-  for (int index = optind; index < argc; index++) {
-    printf("Non-option argument %s\n", argv[index]);
+  if (optind < argc) {
+    for (int index = optind; index < argc; index++) {
+      FPRINTF(stderr, "Unexpected non-option argument %s\n", argv[index]);
+    }
+    exit(EXIT_FAILURE);
   }
 }

@@ -60,9 +60,10 @@ static void computeStats(double *avgtime, double *maxtime, double *mintime, cons
 {
   *avgtime = 0;
   *maxtime = 0;
-  *mintime = FLT_MAX;
+  *mintime = DBL_MAX;
 
-  for (int k = 1; k < Iterations; k++) {
+  // k = 0 is a warm-up run and excluded from the statistics
+  for (size_t k = 1; k < Iterations; k++) {
     *avgtime += Timings[j][k];
     *mintime = MIN(*mintime, Timings[j][k]);
     *maxtime = MAX(*maxtime, Timings[j][k]);
@@ -91,21 +92,26 @@ void freeTimer()
 void profilerOpenFile(const int region)
 {
   char filename[MAXSTRLEN];
-  sprintf(filename, "%s/%s.dat", DataDirectory, Regions[region].label);
+  snprintf(filename, MAXSTRLEN, "%s/%s.dat", DataDirectory, Regions[region].label);
   ProfilerFile = fopen(filename, "w");
+  if (ProfilerFile == NULL) {
+    perror("Error opening profiler file");
+    FPRINTF(stderr, "Make sure the directory ./%s exists\n", DataDirectory);
+    exit(EXIT_FAILURE);
+  }
   if (Regions[region].flops == 0) {
     FPRINTF(ProfilerFile,
-        "# %s: %lu words, no flops\n",
+        "# %s: %zu words, no flops\n",
         Regions[region].label,
         Regions[region].words);
     FPRINTF(ProfilerFile,
         "# N  Bytes(MB)  Rate(GB/s)  Avg time(s)  Min time(s)  Max time(s)\n");
   } else {
     FPRINTF(ProfilerFile,
-        "# %s: %lu words, %lu flops\n",
+        "# %s: %zu words, %zu flops\n",
         Regions[region].label,
         Regions[region].words,
-        Regions[region].words);
+        Regions[region].flops);
     FPRINTF(ProfilerFile,
         "# N  Bytes(MB)  Rate(GB/s)  Rate(GFlop/s)  Avg time(s)  Min time(s)  "
         "Max time(s)\n");
@@ -123,7 +129,6 @@ void profilerCloseFile(void)
 
 void profilerPrintLine(const size_t N, const size_t iter, const int kernel)
 {
-  size_t bytesPerWord = sizeof(TBB_FLOAT);
   double avgtime;
   double maxtime;
   double mintime;
@@ -147,7 +152,7 @@ void profilerPrintLine(const size_t N, const size_t iter, const int kernel)
   // time(s)
   if (flops > 0) {
     FPRINTF(ProfilerFile,
-        "%lu %11.5f %11.2f %11.2f %11.4f  %11.4f  %11.4f\n",
+        "%zu %11.5f %11.2f %11.2f %11.4f  %11.4f  %11.4f\n",
         N,
         MILLIONTH * bytes,
         BILLIONTH * bytes * iter / mintime,
@@ -159,7 +164,7 @@ void profilerPrintLine(const size_t N, const size_t iter, const int kernel)
   // N  Bytes(MB)  Rate(GB/s)  Avg time(s)  Min time(s)  Max time(s)
   else {
     FPRINTF(ProfilerFile,
-        "%lu %11.5f %11.2f %11.4f  %11.4f  %11.4f\n",
+        "%zu %11.5f %11.2f %11.4f  %11.4f  %11.4f\n",
         N,
         MILLIONTH * bytes,
         BILLIONTH * bytes * iter / mintime,
@@ -176,13 +181,12 @@ void profilerPrint(const size_t N)
   double mintime;
 
 #ifdef VERBOSE_DATASIZE
-  size_t bytesPerWord = sizeof(TBB_FLOAT);
   printf(HLINE);
   printf("Dataset sizes\n");
   for (int i = 0; i < NUMREGIONS; i++) {
     printf("%s: %8.2f MB\n",
-        _regions[i].label,
-        _regions[i].words * bytesPerWord * N * 1.0E-06);
+        Regions[i].label,
+        (double)(Regions[i].words * sizeof(TBB_FLOAT) * N) * MILLIONTH);
   }
 #endif
 

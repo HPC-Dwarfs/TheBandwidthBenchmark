@@ -420,7 +420,7 @@ double sdaxpy(TBB_FLOAT *__restrict__ a, const TBB_FLOAT *__restrict__ b,
   DISPATCH(SDAXPY, sdaxpyCuda, a, b, c, N)
 }
 
-TBB_FLOAT sum(TBB_FLOAT *__restrict__ a, const size_t N) {
+double sum(TBB_FLOAT *__restrict__ a, const size_t N) {
   const size_t perBlock = SUM_ELEMS_PER_THREAD * (size_t)THREAD_BLOCK_SIZE;
   const unsigned int grid = gridSize(N, perBlock);
   const size_t reps = KernelReps[SUM];
@@ -604,26 +604,34 @@ int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
   return sharedMemSize;
 }
 
-// Copy the arrays back to the host and validate them there.
+// Copy the arrays back to the host one at a time and validate them there,
+// so only one array worth of host memory is needed.
 static void validateOnHost(const VectorsType vec, const size_t N) {
-  VectorsType host;
-  host.a = (TBB_FLOAT *)malloc(N * sizeof(TBB_FLOAT));
-  host.b = (TBB_FLOAT *)malloc(N * sizeof(TBB_FLOAT));
-  host.c = (TBB_FLOAT *)malloc(N * sizeof(TBB_FLOAT));
-  host.d = (TBB_FLOAT *)malloc(N * sizeof(TBB_FLOAT));
-  if (!host.a || !host.b || !host.c || !host.d) {
-    printf("Skipping validation: not enough host memory\n");
-  } else {
-    copyToHost(host.a, vec.a, N);
-    copyToHost(host.b, vec.b, N);
-    copyToHost(host.c, vec.c, N);
-    copyToHost(host.d, vec.d, N);
-    validateResults(host, N, Iterations);
+  TBB_FLOAT expected[4];
+  double tolerance;
+  if (!validationExpected(Iterations, expected, &tolerance)) {
+    validationSkipped(Iterations);
+    return;
   }
-  free(host.a);
-  free(host.b);
-  free(host.c);
-  free(host.d);
+
+  TBB_FLOAT *host = (TBB_FLOAT *)malloc(N * sizeof(TBB_FLOAT));
+  if (host == NULL) {
+    printf("Skipping validation: not enough host memory\n");
+    return;
+  }
+
+  const TBB_FLOAT *arrays[4] = {vec.a, vec.b, vec.c, vec.d};
+  const char *names[4] = {"a", "b", "c", "d"};
+  size_t errors = 0;
+  for (int i = 0; i < 4; i++) {
+    copyToHost(host, arrays[i], N);
+    errors += validateArray(names[i], host, N, expected[i], tolerance);
+  }
+  free(host);
+
+  if (errors == 0) {
+    printf("Solution Validates\n");
+  }
 }
 
 void runBenchmarks(VectorsType vec, const size_t N) {
@@ -682,7 +690,7 @@ void runBenchmarks(VectorsType vec, const size_t N) {
   TBB_FLOAT *d = vec.d;
   printf("Doing %zu repetitions per kernel\n", Iterations);
 
-  for (int k = 0; k < Iterations; k++) {
+  for (size_t k = 0; k < Iterations; k++) {
     PROFILE(INIT, init(b, scalar, N));
     PROFILE(SUM, sum(a, N));
     PROFILE(COPY, copy(c, a, N));

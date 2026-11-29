@@ -19,6 +19,7 @@
 #include "constants.h"
 #include "kernels.h"
 #include "profiler.h"
+#include "timing.h"
 #include "util.h"
 
 int main(const int argc, char **argv)
@@ -33,6 +34,10 @@ int main(const int argc, char **argv)
 
   profilerInit();
   parseArguments(argc, argv);
+  if (Iterations < 2) {
+    fprintf(stderr, "At least 2 iterations are required (NTIMES or -n)\n");
+    return EXIT_FAILURE;
+  }
   allocateTimer();
 
   // Round up N so each thread gets a chunk that is a multiple of 64 bytes
@@ -47,6 +52,9 @@ int main(const int argc, char **argv)
   printf("Total allocated datasize: %8.2f MB\n",
       NUMVECTORS * (double)(bytesPerWord * N) * MILLIONTH);
   printf("Floating point precision: %s\n", PRECISION_NAME);
+#ifdef VERBOSE_TIMER
+  printf("Timer resolution: %.2e s\n", getTimeResolution());
+#endif
 
 #ifdef _OPENMP
   printf("OpenMP enabled, running with %zu threads\n", numThreads);
