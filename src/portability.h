@@ -4,12 +4,13 @@
 #if defined(_HIP)
 
 #include <hip/hip_runtime.h>
-#include <hiprand_kernel.h>
+#include <hiprand/hiprand_kernel.h>
 
 #define cudaSuccess hipSuccess
 #define cudaError_t hipError_t
 #define cudaGetErrorString hipGetErrorString
 #define cudaSetDevice hipSetDevice
+#define cudaGetDevice hipGetDevice
 #define cudaFree hipFree
 #define cudaMalloc hipMalloc
 #define cudaDeviceSynchronize hipDeviceSynchronize
@@ -18,6 +19,9 @@
 #define cudaOccupancyMaxActiveBlocksPerMultiprocessor                          \
   hipOccupancyMaxActiveBlocksPerMultiprocessor
 #define cudaGetLastError hipGetLastError
+#define cudaFuncSetAttribute hipFuncSetAttribute
+#define cudaFuncAttributeMaxDynamicSharedMemorySize                            \
+  hipFuncAttributeMaxDynamicSharedMemorySize
 #define cudaMemcpy hipMemcpy
 #define cudaMemcpyDeviceToHost hipMemcpyDeviceToHost
 #define cudaEvent_t hipEvent_t

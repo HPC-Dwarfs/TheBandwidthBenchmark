@@ -11,6 +11,8 @@ NVCCFLAGS += -gencode arch=compute_86,code=sm_86
 NVCCFLAGS += -gencode arch=compute_90,code=sm_90
 # For B200/GB200 GPUs, Blackwell arch target
 NVCCFLAGS += -gencode arch=compute_100,code=sm_100
+# For B300/GB300 GPUs, Blackwell Ultra arch target (requires CUDA >= 12.9)
+NVCCFLAGS += -gencode arch=compute_103,code=sm_103
 # Embed PTX for the newest target so the code can be JIT compiled on future GPUs
 NVCCFLAGS += -gencode arch=compute_100,code=compute_100
 NVCCFLAGS += -Xcompiler -rdynamic --generate-line-info -Wno-deprecated-gpu-targets
