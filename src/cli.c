@@ -25,6 +25,7 @@ int THREAD_BLOCK_PER_SM     = 1024;
 int THREAD_BLOCK_SIZE       = 2;
 int THREAD_BLOCK_SIZE_SET   = 0;
 int THREAD_BLOCK_PER_SM_SET = 0;
+int VecWidth                = 1;
 #endif
 double TargetTime           = 0.0;
 size_t FixedReps            = 0;
@@ -34,7 +35,7 @@ void parseArguments(int argc, char **argv)
   int co;
   opterr = 0;
 
-  while ((co = getopt(argc, argv, "hm:s:n:i:d:t:b:T:r:")) != -1) {
+  while ((co = getopt(argc, argv, "hm:s:n:i:d:t:b:T:r:v:")) != -1) {
     switch (co) {
     case 'h': {
       printf(HELPTEXT);
@@ -154,6 +155,19 @@ void parseArguments(int argc, char **argv)
         exit(1);
       }
       FixedReps = (size_t)val;
+      break;
+    }
+
+    case 'v': {
+      char *end;
+      errno          = 0;
+      const long val = strtol(optarg, &end, 10);
+      if (*end != '\0' || errno != 0 ||
+          (val != 0 && val != 1 && val != 2 && val != 4)) {
+        fprintf(stderr, "Invalid vector width: %s (allowed: 1, 2, 4)\n", optarg);
+        exit(1);
+      }
+      VecWidth = val == 0 ? 1 : (int)val; /* 0 accepted as alias for 1 */
       break;
     }
 #endif

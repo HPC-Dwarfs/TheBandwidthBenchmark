@@ -76,83 +76,172 @@ __global__ void init_randoms(double *__restrict__ a, double *__restrict__ b,
   d[tidx] = (double)curand_uniform(&state);
 }
 
+// Vectorized load/store support. Every kernel is instantiated for a vector
+// width W of 1, 2 or 4 doubles (selected at runtime with -v). With W > 1 each
+// thread moves W consecutive elements with one 16 or 32 byte wide access per
+// array. The N % W remaining elements are handled by the first threads of the
+// grid with scalar accesses. cudaMalloc/hipMalloc return 256 byte aligned
+// pointers, so all vector accesses are naturally aligned.
+template <int W> struct alignas(8 * W) VecD {
+  double v[W];
+};
+
+template <int W>
+__device__ __forceinline__ VecD<W> vload(const double *__restrict__ p,
+                                         const size_t i) {
+  return reinterpret_cast<const VecD<W> *>(p)[i];
+}
+
+template <int W>
+__device__ __forceinline__ void vstore(double *__restrict__ p, const size_t i,
+                                       const VecD<W> &x) {
+  reinterpret_cast<VecD<W> *>(p)[i] = x;
+}
+
+// Index of the scalar tail element handled by thread tidx, or N if none.
+template <int W>
+__device__ __forceinline__ size_t tailIndex(const size_t tidx,
+                                            const size_t N) {
+  const size_t nv = N / W;
+  return (W > 1 && tidx < N - nv * W) ? nv * W + tidx : N;
+}
+
+template <int W>
 __global__ void initCuda(double *__restrict__ b, const double scalar,
                          const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    VecD<W> x;
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = scalar;
+    }
+    vstore<W>(b, tidx, x);
   }
-
-  b[tidx] = scalar;
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    b[t] = scalar;
+  }
 }
 
+template <int W>
 __global__ void copyCuda(double *__restrict__ c, const double *__restrict__ a,
                          const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    vstore<W>(c, tidx, vload<W>(a, tidx));
   }
-
-  c[tidx] = a[tidx];
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    c[t] = a[t];
+  }
 }
 
+template <int W>
 __global__ void updateCuda(double *__restrict__ a, const double scalar,
                            const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    VecD<W> x = vload<W>(a, tidx);
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = x.v[k] * scalar;
+    }
+    vstore<W>(a, tidx, x);
   }
-
-  a[tidx] = a[tidx] * scalar;
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    a[t] = a[t] * scalar;
+  }
 }
 
+template <int W>
 __global__ void triadCuda(double *__restrict__ a, const double *__restrict__ b,
                           const double *__restrict__ c, const double scalar,
                           const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    const VecD<W> xb = vload<W>(b, tidx);
+    const VecD<W> xc = vload<W>(c, tidx);
+    VecD<W> x;
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = xb.v[k] + (scalar * xc.v[k]);
+    }
+    vstore<W>(a, tidx, x);
   }
-
-  a[tidx] = b[tidx] + (scalar * c[tidx]);
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    a[t] = b[t] + (scalar * c[t]);
+  }
 }
 
+template <int W>
 __global__ void daxpyCuda(double *__restrict__ a, const double *__restrict__ b,
                           const double scalar, const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    VecD<W> x = vload<W>(a, tidx);
+    const VecD<W> xb = vload<W>(b, tidx);
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = x.v[k] + (scalar * xb.v[k]);
+    }
+    vstore<W>(a, tidx, x);
   }
-
-  a[tidx] = a[tidx] + (scalar * b[tidx]);
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    a[t] = a[t] + (scalar * b[t]);
+  }
 }
 
+template <int W>
 __global__ void striadCuda(double *__restrict__ a, const double *__restrict__ b,
                            const double *__restrict__ c,
                            const double *__restrict__ d, const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    const VecD<W> xb = vload<W>(b, tidx);
+    const VecD<W> xc = vload<W>(c, tidx);
+    const VecD<W> xd = vload<W>(d, tidx);
+    VecD<W> x;
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = xb.v[k] + (xd.v[k] * xc.v[k]);
+    }
+    vstore<W>(a, tidx, x);
   }
-
-  a[tidx] = b[tidx] + (d[tidx] * c[tidx]);
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    a[t] = b[t] + (d[t] * c[t]);
+  }
 }
 
+template <int W>
 __global__ void sdaxpyCuda(double *__restrict__ a, const double *__restrict__ b,
                            const double *__restrict__ c, const size_t N) {
-  size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
+  const size_t tidx = threadIdx.x + (size_t)blockIdx.x * blockDim.x;
 
-  if (tidx >= N) {
-    return;
+  if (tidx < N / W) {
+    VecD<W> x = vload<W>(a, tidx);
+    const VecD<W> xb = vload<W>(b, tidx);
+    const VecD<W> xc = vload<W>(c, tidx);
+#pragma unroll
+    for (int k = 0; k < W; k++) {
+      x.v[k] = x.v[k] + (xb.v[k] * xc.v[k]);
+    }
+    vstore<W>(a, tidx, x);
   }
-
-  a[tidx] = a[tidx] + (b[tidx] * c[tidx]);
+  const size_t t = tailIndex<W>(tidx, N);
+  if (t < N) {
+    a[t] = a[t] + (b[t] * c[t]);
+  }
 }
 
 #ifndef SUM_ELEMS_PER_THREAD
@@ -204,18 +293,19 @@ __global__ void sumCuda(const double *__restrict__ a,
   getSharedMemSize(THREAD_BLOCK_SIZE, THREAD_BLOCK_PER_SM,                     \
                    (const void *)&(kernel_name))
 
-// Launch a kernel KernelReps[label] times back-to-back and return the total
-// elapsed GPU time in seconds (measured with CUDA events).
-#define HARNESS(label, kernel_name, ...)                                       \
-  const int shared_mem_size = SHARED_MEM(kernel_name);                         \
-  const unsigned int grid = gridSize(N, THREAD_BLOCK_SIZE);                    \
+// Launch kernel_name<W> KernelReps[label] times back-to-back and return the
+// total elapsed GPU time in seconds (measured with CUDA events).
+#define HARNESS(label, W, kernel_name, ...)                                    \
+  const int shared_mem_size = SHARED_MEM(kernel_name<W>);                      \
+  const unsigned int grid =                                                    \
+      gridSize(N / (W) > 0 ? N / (W) : 1, THREAD_BLOCK_SIZE);                  \
   const size_t reps = KernelReps[label];                                       \
   cudaEvent_t start, stop;                                                     \
   GPU_ERROR(cudaEventCreate(&start));                                          \
   GPU_ERROR(cudaEventCreate(&stop));                                           \
   GPU_ERROR(cudaEventRecord(start));                                           \
   for (size_t r = 0; r < reps; r++) {                                          \
-    kernel_name<<<grid, THREAD_BLOCK_SIZE, shared_mem_size>>>(__VA_ARGS__);    \
+    kernel_name<W><<<grid, THREAD_BLOCK_SIZE, shared_mem_size>>>(__VA_ARGS__); \
   }                                                                            \
   GPU_ERROR(cudaGetLastError());                                               \
   GPU_ERROR(cudaEventRecord(stop));                                            \
@@ -225,6 +315,20 @@ __global__ void sumCuda(const double *__restrict__ a,
   GPU_ERROR(cudaEventDestroy(start));                                          \
   GPU_ERROR(cudaEventDestroy(stop));                                           \
   return (double)ms * 1.0e-3;
+
+// Select the kernel instantiation for the vector width chosen with -v.
+#define DISPATCH(label, kernel_name, ...)                                      \
+  switch (VecWidth) {                                                          \
+  case 4: {                                                                    \
+    HARNESS(label, 4, kernel_name, __VA_ARGS__)                                \
+  }                                                                            \
+  case 2: {                                                                    \
+    HARNESS(label, 2, kernel_name, __VA_ARGS__)                                \
+  }                                                                            \
+  default: {                                                                   \
+    HARNESS(label, 1, kernel_name, __VA_ARGS__)                                \
+  }                                                                            \
+  }
 
 extern "C" {
 void allocateArrays(double **a, double **b, double **c, double **d,
@@ -263,35 +367,35 @@ void copyToHost(double *dst, const double *src, const size_t N) {
 }
 
 double init(double *__restrict__ b, double scalar, const size_t N) {
-  HARNESS(INIT, initCuda, b, scalar, N)
+  DISPATCH(INIT, initCuda, b, scalar, N)
 }
 
 double copy(double *__restrict__ c, double *__restrict__ a, const size_t N) {
-  HARNESS(COPY, copyCuda, c, a, N)
+  DISPATCH(COPY, copyCuda, c, a, N)
 }
 
 double update(double *__restrict__ a, double scalar, const size_t N) {
-  HARNESS(UPDATE, updateCuda, a, scalar, N)
+  DISPATCH(UPDATE, updateCuda, a, scalar, N)
 }
 
 double triad(double *__restrict__ a, double *__restrict__ b,
              double *__restrict__ c, const double scalar, const size_t N) {
-  HARNESS(TRIAD, triadCuda, a, b, c, scalar, N)
+  DISPATCH(TRIAD, triadCuda, a, b, c, scalar, N)
 }
 
 double daxpy(double *__restrict__ a, double *__restrict__ b,
              const double scalar, const size_t N) {
-  HARNESS(DAXPY, daxpyCuda, a, b, scalar, N)
+  DISPATCH(DAXPY, daxpyCuda, a, b, scalar, N)
 }
 
 double striad(double *__restrict__ a, double *__restrict__ b,
               double *__restrict__ c, double *__restrict__ d, const size_t N) {
-  HARNESS(STRIAD, striadCuda, a, b, c, d, N)
+  DISPATCH(STRIAD, striadCuda, a, b, c, d, N)
 }
 
 double sdaxpy(double *__restrict__ a, double *__restrict__ b,
               double *__restrict__ c, const size_t N) {
-  HARNESS(SDAXPY, sdaxpyCuda, a, b, c, N)
+  DISPATCH(SDAXPY, sdaxpyCuda, a, b, c, N)
 }
 
 double sum(double *__restrict__ a, const size_t N) {
@@ -429,6 +533,8 @@ void setBlockSize() {
          prop.multiProcessorCount);
   printf("Thread Block Size: \t %d\n", THREAD_BLOCK_SIZE);
   printf("Thread Block Per SM: \t %d\n", THREAD_BLOCK_PER_SM);
+  printf("Vector width: \t\t %d (%zu bytes per access)\n", VecWidth,
+         VecWidth * sizeof(double));
   printf("Occupancy: \t\t %.2f %% \n", occupancy);
 }
 

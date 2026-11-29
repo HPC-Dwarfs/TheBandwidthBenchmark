@@ -25,7 +25,9 @@ typedef enum { CONSTANT = 0, RANDOM } InitType;
   "  -T <seconds>    (If GPU enabled) Target runtime per measurement, kernel\n"          \
   "                  repetitions are calibrated automatically\n"                        \
   "  -r <long int>   (If GPU enabled) Fixed number of kernel repetitions per\n"          \
-  "                  measurement (ignored if -T is given)\n"
+  "                  measurement (ignored if -T is given)\n"                          \
+  "  -v <int>        (If GPU enabled) Vector width for loads/stores in doubles:\n"     \
+  "                  1 (default), 2 (16 byte) or 4 (32 byte); not used by sum\n"
 
 extern int BenchmarkType;
 extern bool Sequential;
@@ -41,6 +43,7 @@ extern int THREAD_BLOCK_SIZE;
 extern int THREAD_BLOCK_SIZE_SET;
 extern int THREAD_BLOCK_PER_SM;
 extern int THREAD_BLOCK_PER_SM_SET;
+extern int VecWidth;
 #endif
 
 extern void parseArguments(int, char **);
