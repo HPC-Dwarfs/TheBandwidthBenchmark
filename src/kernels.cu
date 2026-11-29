@@ -552,12 +552,29 @@ int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
   }
 
   int maxActiveThreadBlocks = 0;
-  int sharedMemSize = 1024;
+  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+      &maxActiveThreadBlocks, func, threadBlockSize, 0));
+  if (maxActiveThreadBlocks <= threadBlocksPerSM) {
+    return 0;
+  }
 
+  // Dynamic shared memory above 48 KB requires an explicit opt-in. Without it
+  // few blocks per SM cannot be enforced on GPUs with large shared memory
+  // (e.g. Hopper, Blackwell) and the launch would fail.
+  int device = 0;
+  GPU_ERROR(cudaGetDevice(&device));
+  cudaDeviceProp prop;
+  GPU_ERROR(cudaGetDeviceProperties(&prop, device));
+  const int maxSharedMem = (int)prop.sharedMemPerBlockOptin;
+  GPU_ERROR(cudaFuncSetAttribute(
+      func, cudaFuncAttributeMaxDynamicSharedMemorySize, maxSharedMem));
+
+  int sharedMemSize = 1024;
   GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
       &maxActiveThreadBlocks, func, threadBlockSize, sharedMemSize));
 
-  while (maxActiveThreadBlocks > threadBlocksPerSM) {
+  while (maxActiveThreadBlocks > threadBlocksPerSM &&
+         sharedMemSize + 256 <= maxSharedMem) {
     sharedMemSize += 256;
     GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
         &maxActiveThreadBlocks, func, threadBlockSize, sharedMemSize));
