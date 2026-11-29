@@ -9,7 +9,9 @@ OPENMP   = -fopenmp
 endif
 
 VERSION  = --version
-CFLAGS   = -O3 -ffast-math -std=c99 $(OPENMP)
+# -march=native enables the host SIMD extensions (AVX2/AVX-512 on x86), without
+# it x86 builds are limited to SSE2. On AArch64 -mcpu=native is equivalent.
+CFLAGS   = -O3 -ffast-math -march=native -std=c99 $(OPENMP)
 #CFLAGS   = -Ofast -fnt-store=aggressive  -std=c99 $(OPENMP) #AMD CLANG
 LFLAGS   = $(OPENMP)
 DEFINES  = -D_GNU_SOURCE

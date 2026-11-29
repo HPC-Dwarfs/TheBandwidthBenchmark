@@ -6,7 +6,10 @@ OPENMP   = -fopenmp
 endif
 
 VERSION  = --version
-CFLAGS   = -O3 -ffast-math -march=native -std=c99 $(OPENMP)
+# -fno-tree-loop-distribute-patterns prevents GCC from replacing the copy and
+# init loops with memcpy/memset calls, which may use non-temporal stores and
+# would measure different store semantics than the other kernels.
+CFLAGS   = -O3 -ffast-math -march=native -fno-tree-loop-distribute-patterns -std=c99 $(OPENMP)
 LFLAGS   = $(OPENMP)
 DEFINES  = -D_GNU_SOURCE
 INCLUDES =

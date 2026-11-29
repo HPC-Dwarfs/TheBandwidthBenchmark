@@ -545,24 +545,101 @@ void setBlockSize() {
     THREAD_BLOCK_PER_SM = 1;
   }
 
-  double occupancy =
-      (((double)THREAD_BLOCK_SIZE * (double)THREAD_BLOCK_PER_SM) /
-       (double)maxThreadsPerSM) *
-      100;
+  // Resident blocks per SM actually achieved, for the triad kernel as a
+  // representative (also reflects register usage and the -b limit)
+  const void *func = (const void *)&triadCuda<1>;
+  if (VecWidth == 2) {
+    func = (const void *)&triadCuda<2>;
+  } else if (VecWidth == 4) {
+    func = (const void *)&triadCuda<4>;
+  }
+  const int sharedMem =
+      getSharedMemSize(THREAD_BLOCK_SIZE, THREAD_BLOCK_PER_SM, func);
+  int activeBlocks = 0;
+  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+      &activeBlocks, func, THREAD_BLOCK_SIZE, sharedMem));
+  const double occupancy = ((double)THREAD_BLOCK_SIZE * (double)activeBlocks) /
+                           (double)maxThreadsPerSM * 100.0;
+  bool limited = THREAD_BLOCK_PER_SM_SET != 0;
+#ifdef THREADBLOCKPERSM
+  limited = true;
+#endif
 
   printf(HLINE);
   printf("GPU %d: \t\t %s (%d SMs)\n", CUDA_DEVICE, prop.name,
          prop.multiProcessorCount);
   printf("Thread Block Size: \t %d\n", THREAD_BLOCK_SIZE);
-  printf("Thread Block Per SM: \t %d\n", THREAD_BLOCK_PER_SM);
+  if (limited) {
+    printf("Thread Block Per SM: \t %d requested, %d resident (triad)\n",
+           THREAD_BLOCK_PER_SM, activeBlocks);
+  } else {
+    printf("Thread Block Per SM: \t %d resident (triad, not limited)\n",
+           activeBlocks);
+  }
   printf("Vector width: \t\t %d (%zu bytes per access)\n", VecWidth,
          VecWidth * sizeof(TBB_FLOAT));
   printf("Occupancy: \t\t %.2f %% \n", occupancy);
 }
 
+// Smallest amount of dynamic shared memory (in 128 byte steps) that limits
+// func to at most threadBlocksPerSM resident blocks per SM, or 0 if the
+// occupancy is already low enough.
+static int computeSharedMemSize(const int threadBlockSize,
+                                const int threadBlocksPerSM,
+                                const void *func) {
+  int active = 0;
+  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+      &active, func, threadBlockSize, 0));
+  if (active <= threadBlocksPerSM) {
+    return 0;
+  }
+
+  // Dynamic shared memory above 48 KB requires an explicit opt-in. Without it
+  // few blocks per SM cannot be enforced on GPUs with large shared memory
+  // (e.g. Hopper, Blackwell) and the launch would fail.
+  int device = 0;
+  int maxSharedMem = 0;
+  GPU_ERROR(cudaGetDevice(&device));
+  GPU_ERROR(cudaDeviceGetAttribute(
+      &maxSharedMem, cudaDevAttrMaxSharedMemoryPerBlockOptin, device));
+  GPU_ERROR(cudaFuncSetAttribute(
+      func, cudaFuncAttributeMaxDynamicSharedMemorySize, maxSharedMem));
+
+  // The number of resident blocks does not increase with the shared memory
+  // size, so binary search for the smallest size reaching the target.
+  const int granularity = 128;
+  int lo = 0;                          // known: active > threadBlocksPerSM
+  int hi = maxSharedMem / granularity; // candidate
+  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+      &active, func, threadBlockSize, hi * granularity));
+  if (active > threadBlocksPerSM) {
+    static bool warned = false;
+    if (!warned) {
+      fprintf(stderr,
+              "Warning: cannot limit thread blocks per SM to %d with block "
+              "size %d (%d blocks remain resident)\n",
+              threadBlocksPerSM, threadBlockSize, active);
+      warned = true;
+    }
+    return hi * granularity;
+  }
+  while (hi - lo > 1) {
+    const int mid = lo + (hi - lo) / 2;
+    GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+        &active, func, threadBlockSize, mid * granularity));
+    if (active > threadBlocksPerSM) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return hi * granularity;
+}
+
 // Limit the number of resident thread blocks per SM by requesting dynamic
 // shared memory. Only active if a blocks-per-SM limit was requested
-// (THREADBLOCKPERSM define or -b option).
+// (THREADBLOCKPERSM define or -b option). The result is cached because it is
+// needed for every kernel launch and the occupancy queries are expensive.
 int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
                      const void *func) {
   bool limit = THREAD_BLOCK_PER_SM_SET != 0;
@@ -573,35 +650,41 @@ int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
     return 0;
   }
 
-  int maxActiveThreadBlocks = 0;
-  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-      &maxActiveThreadBlocks, func, threadBlockSize, 0));
-  if (maxActiveThreadBlocks <= threadBlocksPerSM) {
-    return 0;
+  struct CacheEntry {
+    const void *func;
+    int threadBlockSize;
+    int threadBlocksPerSM;
+    int sharedMemSize;
+  };
+  enum { CACHE_SIZE = 256 };
+  static CacheEntry cache[CACHE_SIZE];
+  static size_t cacheCount = 0;
+
+  const size_t used = cacheCount < CACHE_SIZE ? cacheCount : CACHE_SIZE;
+  for (size_t i = 0; i < used; i++) {
+    const CacheEntry &e = cache[i];
+    if (e.func == func && e.threadBlockSize == threadBlockSize &&
+        e.threadBlocksPerSM == threadBlocksPerSM) {
+      return e.sharedMemSize;
+    }
   }
 
-  // Dynamic shared memory above 48 KB requires an explicit opt-in. Without it
-  // few blocks per SM cannot be enforced on GPUs with large shared memory
-  // (e.g. Hopper, Blackwell) and the launch would fail.
-  int device = 0;
-  GPU_ERROR(cudaGetDevice(&device));
-  cudaDeviceProp prop;
-  GPU_ERROR(cudaGetDeviceProperties(&prop, device));
-  const int maxSharedMem = (int)prop.sharedMemPerBlockOptin;
-  GPU_ERROR(cudaFuncSetAttribute(
-      func, cudaFuncAttributeMaxDynamicSharedMemorySize, maxSharedMem));
-
-  int sharedMemSize = 1024;
-  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-      &maxActiveThreadBlocks, func, threadBlockSize, sharedMemSize));
-
-  while (maxActiveThreadBlocks > threadBlocksPerSM &&
-         sharedMemSize + 256 <= maxSharedMem) {
-    sharedMemSize += 256;
-    GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-        &maxActiveThreadBlocks, func, threadBlockSize, sharedMemSize));
-  }
+  const int sharedMemSize =
+      computeSharedMemSize(threadBlockSize, threadBlocksPerSM, func);
+  cache[cacheCount % CACHE_SIZE] = {func, threadBlockSize, threadBlocksPerSM,
+                                    sharedMemSize};
+  cacheCount++;
   return sharedMemSize;
+}
+
+// Resident blocks per SM of the sum kernel, which is not limited by
+// getSharedMemSize (it needs its dynamic shared memory for the reduction).
+int sumActiveBlocksPerSM(const int threadBlockSize) {
+  int active = 0;
+  GPU_ERROR(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+      &active, (const void *)&sumCuda, threadBlockSize,
+      threadBlockSize * sizeof(TBB_FLOAT)));
+  return active;
 }
 
 // Copy the arrays back to the host one at a time and validate them there,

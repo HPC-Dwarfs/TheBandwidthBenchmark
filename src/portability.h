@@ -20,6 +20,9 @@
   hipOccupancyMaxActiveBlocksPerMultiprocessor
 #define cudaGetLastError hipGetLastError
 #define cudaFuncSetAttribute hipFuncSetAttribute
+#define cudaDeviceGetAttribute hipDeviceGetAttribute
+#define cudaDevAttrMaxSharedMemoryPerBlockOptin                                \
+  hipDeviceAttributeSharedMemPerBlockOptin
 #define cudaFuncAttributeMaxDynamicSharedMemorySize                            \
   hipFuncAttributeMaxDynamicSharedMemorySize
 #define cudaMemcpy hipMemcpy

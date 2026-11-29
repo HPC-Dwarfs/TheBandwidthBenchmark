@@ -34,6 +34,7 @@ extern void reinitSweepBuffers(
 extern void runGPUSweep(VectorsType vec, size_t N);
 extern void runGPUL1Sweep(VectorsType vec);
 extern void runGPUL2Sweep(VectorsType vec);
+extern int sumActiveBlocksPerSM(int threadBlockSize);
 #else
 extern double initSeq(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
 extern double updateSeq(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
@@ -47,17 +48,13 @@ extern double daxpySeq(TBB_FLOAT *a, const TBB_FLOAT *b, TBB_FLOAT scalar, size_
 extern double sdaxpySeq(
     TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, size_t N, size_t iter);
 
-extern double initTp(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
-extern double updateTp(const TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
-extern double sumTp(const TBB_FLOAT *a, size_t N, size_t iter);
-extern double copyTp(TBB_FLOAT *a, const TBB_FLOAT *b, size_t N, size_t iter);
-extern double triadTp(
-    TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, TBB_FLOAT scalar, size_t N, size_t iter);
-extern double striadTp(
-    TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, const TBB_FLOAT *d, size_t N, size_t iter);
-extern double daxpyTp(
-    const TBB_FLOAT *a, const TBB_FLOAT *b, TBB_FLOAT scalar, size_t N, size_t iter);
-extern double sdaxpyTp(
-    const TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, size_t N, size_t iter);
+extern double initTp(TBB_FLOAT scalar, size_t N, size_t iter);
+extern double updateTp(TBB_FLOAT scalar, size_t N, size_t iter);
+extern double sumTp(size_t N, size_t iter);
+extern double copyTp(size_t N, size_t iter);
+extern double triadTp(TBB_FLOAT scalar, size_t N, size_t iter);
+extern double striadTp(size_t N, size_t iter);
+extern double daxpyTp(TBB_FLOAT scalar, size_t N, size_t iter);
+extern double sdaxpyTp(size_t N, size_t iter);
 #endif
 #endif
