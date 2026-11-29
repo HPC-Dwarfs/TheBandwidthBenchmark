@@ -12,6 +12,7 @@
 extern "C" {
 #include "cli.h"
 #include "constants.h"
+#include "kernels.h"
 #include "profiler.h"
 #include "util.h"
 
@@ -362,7 +363,7 @@ void initArrays(double *__restrict__ a, double *__restrict__ b,
   GPU_ERROR(cudaDeviceSynchronize());
 }
 
-void copyToHost(double *dst, const double *src, const size_t N) {
+static void copyToHost(double *dst, const double *src, const size_t N) {
   GPU_ERROR(cudaMemcpy(dst, src, N * sizeof(double), cudaMemcpyDeviceToHost));
 }
 
@@ -370,7 +371,8 @@ double init(double *__restrict__ b, double scalar, const size_t N) {
   DISPATCH(INIT, initCuda, b, scalar, N)
 }
 
-double copy(double *__restrict__ c, double *__restrict__ a, const size_t N) {
+double copy(double *__restrict__ c, const double *__restrict__ a,
+            const size_t N) {
   DISPATCH(COPY, copyCuda, c, a, N)
 }
 
@@ -378,23 +380,25 @@ double update(double *__restrict__ a, double scalar, const size_t N) {
   DISPATCH(UPDATE, updateCuda, a, scalar, N)
 }
 
-double triad(double *__restrict__ a, double *__restrict__ b,
-             double *__restrict__ c, const double scalar, const size_t N) {
+double triad(double *__restrict__ a, const double *__restrict__ b,
+             const double *__restrict__ c, const double scalar,
+             const size_t N) {
   DISPATCH(TRIAD, triadCuda, a, b, c, scalar, N)
 }
 
-double daxpy(double *__restrict__ a, double *__restrict__ b,
+double daxpy(double *__restrict__ a, const double *__restrict__ b,
              const double scalar, const size_t N) {
   DISPATCH(DAXPY, daxpyCuda, a, b, scalar, N)
 }
 
-double striad(double *__restrict__ a, double *__restrict__ b,
-              double *__restrict__ c, double *__restrict__ d, const size_t N) {
+double striad(double *__restrict__ a, const double *__restrict__ b,
+              const double *__restrict__ c, const double *__restrict__ d,
+              const size_t N) {
   DISPATCH(STRIAD, striadCuda, a, b, c, d, N)
 }
 
-double sdaxpy(double *__restrict__ a, double *__restrict__ b,
-              double *__restrict__ c, const size_t N) {
+double sdaxpy(double *__restrict__ a, const double *__restrict__ b,
+              const double *__restrict__ c, const size_t N) {
   DISPATCH(SDAXPY, sdaxpyCuda, a, b, c, N)
 }
 
@@ -430,7 +434,7 @@ double sum(double *__restrict__ a, const size_t N) {
 // Determine the number of back-to-back kernel launches per measurement such
 // that every timed region lasts approximately TargetTime seconds. The kernels
 // modify the arrays, so the caller has to re-initialize them afterwards.
-void calibrateReps(double *a, double *b, double *c, double *d,
+static void calibrateReps(double *a, double *b, double *c, double *d,
                    const size_t N) {
   const size_t probeReps = 10;
   const double scalar = INIT_SCALAR;
@@ -580,5 +584,68 @@ int getSharedMemSize(int threadBlockSize, int threadBlocksPerSM,
         &maxActiveThreadBlocks, func, threadBlockSize, sharedMemSize));
   }
   return sharedMemSize;
+}
+
+// Copy the arrays back to the host and validate them there.
+static void validateOnHost(const VectorsType vec, const size_t N) {
+  VectorsType host;
+  host.a = (double *)malloc(N * sizeof(double));
+  host.b = (double *)malloc(N * sizeof(double));
+  host.c = (double *)malloc(N * sizeof(double));
+  host.d = (double *)malloc(N * sizeof(double));
+  if (!host.a || !host.b || !host.c || !host.d) {
+    printf("Skipping validation: not enough host memory\n");
+  } else {
+    copyToHost(host.a, vec.a, N);
+    copyToHost(host.b, vec.b, N);
+    copyToHost(host.c, vec.c, N);
+    copyToHost(host.d, vec.d, N);
+    validateResults(host, N, Iterations);
+  }
+  free(host.a);
+  free(host.b);
+  free(host.c);
+  free(host.d);
+}
+
+void runBenchmarks(VectorsType vec, const size_t N) {
+  if (TargetTime > 0.0) {
+    calibrateReps(vec.a, vec.b, vec.c, vec.d, N);
+    // calibration modified the arrays
+    initArrays(vec.a, vec.b, vec.c, vec.d, N);
+  } else if (FixedReps > 0) {
+    for (int k = 0; k < NUMREGIONS; k++) {
+      KernelReps[k] = FixedReps;
+    }
+  }
+  if (TargetTime > 0.0 || FixedReps > 0) {
+    printf("Kernel repetitions per measurement:");
+    for (int k = 0; k < NUMREGIONS; k++) {
+      printf(" %zu", KernelReps[k]);
+    }
+    printf("\n");
+  }
+
+  const double scalar = INIT_SCALAR;
+  double *a = vec.a;
+  double *b = vec.b;
+  double *c = vec.c;
+  double *d = vec.d;
+  printf("Doing %zu repetitions per kernel\n", Iterations);
+
+  for (int k = 0; k < Iterations; k++) {
+    PROFILE(INIT, init(b, scalar, N));
+    PROFILE(SUM, sum(a, N));
+    PROFILE(COPY, copy(c, a, N));
+    PROFILE(UPDATE, update(a, scalar, N));
+    PROFILE(TRIAD, triad(a, b, c, scalar, N));
+    PROFILE(DAXPY, daxpy(a, b, scalar, N));
+    PROFILE(STRIAD, striad(a, b, c, d, N));
+    PROFILE(SDAXPY, sdaxpy(a, b, c, N));
+  }
+
+  if (DataInitVariant == CONSTANT) {
+    validateOnHost(vec, N);
+  }
 }
 }

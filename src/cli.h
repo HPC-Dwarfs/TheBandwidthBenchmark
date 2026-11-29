@@ -8,6 +8,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "util.h"
+
 typedef enum { WS = 0, TP, SQ, NUMTYPES } ModeType;
 typedef enum { CONSTANT = 0, RANDOM } InitType;
 
@@ -37,7 +39,7 @@ extern int DataInitVariant;
 extern double TargetTime;
 extern size_t FixedReps;
 
-#if defined(_NVCC) || defined(_HIP)
+#ifdef _GPU
 extern int CUDA_DEVICE;
 extern int THREAD_BLOCK_SIZE;
 extern int THREAD_BLOCK_SIZE_SET;

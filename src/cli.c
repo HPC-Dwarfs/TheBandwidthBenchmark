@@ -19,7 +19,7 @@ int DataInitVariant = CONSTANT;
 size_t N            = SIZE;
 size_t Iterations   = NTIMES;
 
-#if defined(_NVCC) || defined(_HIP)
+#ifdef _GPU
 int CUDA_DEVICE             = 0;
 int THREAD_BLOCK_PER_SM     = 1024;
 int THREAD_BLOCK_SIZE       = 2;
@@ -94,7 +94,7 @@ void parseArguments(int argc, char **argv)
       break;
     }
 
-#if defined(_NVCC) || defined(_HIP)
+#ifdef _GPU
     case 'd': {
       char *end;
       errno          = 0;

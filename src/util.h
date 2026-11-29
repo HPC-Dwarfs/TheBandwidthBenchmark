@@ -5,6 +5,10 @@
 #ifndef UTIL_H_
 #define UTIL_H_
 
+#if defined(_NVCC) || defined(_HIP)
+#define _GPU
+#endif
+
 #define HLINE "------------------------------------------------------------------------\n"
 
 #define BANNER                                                                           \
@@ -30,6 +34,13 @@
 #ifndef ABS
 #define ABS(a) ((a) >= 0 ? (a) : -(a))
 #endif
+
+typedef struct {
+  double *a;
+  double *b;
+  double *c;
+  double *d;
+} VectorsType;
 
 #define DEBUG_MESSAGE debug_printf
 #define FPRINTF(...)                                                                     \
