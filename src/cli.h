@@ -10,14 +10,16 @@
 
 #include "util.h"
 
-typedef enum { WS = 0, TP, SQ, NUMTYPES } ModeType;
+// CPU: WS, TP, SQ. GPU: WS, GPU_L1, GPU_L2, GPU_SWEEP.
+typedef enum { WS = 0, TP, SQ, GPU_L1, GPU_L2, GPU_SWEEP, NUMTYPES } ModeType;
 typedef enum { CONSTANT = 0, RANDOM } InitType;
 
 #define HELPTEXT                                                                         \
   "Usage: bwBench [options]\n\n"                                                         \
   "Options:\n"                                                                           \
   "  -h              Show this help text\n"                                              \
-  "  -m <type>       Benchmark type, can be ws (default), tp, or seq.\n"                 \
+  "  -m <type>       Benchmark type: ws (default), tp, seq (CPU);\n"                    \
+  "                  ws (default), l1, l2, sweep (GPU)\n"                                \
   "  -s <long int>   Size in GB for allocated vectors\n"                                 \
   "  -n <long int>   Number of iterations\n"                                             \
   "  -i <type>       Data initialization type, can be constant, or random\n"             \

@@ -364,6 +364,23 @@ void initArrays(TBB_FLOAT *__restrict__ a, TBB_FLOAT *__restrict__ b,
   GPU_ERROR(cudaDeviceSynchronize());
 }
 
+// Replace the buffers a and b by new ones with countA and countB elements,
+// used by the cache sweeps which need differently sized buffers.
+void reinitSweepBuffers(TBB_FLOAT **a, const size_t countA, TBB_FLOAT **b,
+                        const size_t countB) {
+  GPU_ERROR(cudaFree(*a));
+  GPU_ERROR(cudaFree(*b));
+  GPU_ERROR(cudaMalloc((void **)a, countA * sizeof(TBB_FLOAT)));
+  GPU_ERROR(cudaMalloc((void **)b, countB * sizeof(TBB_FLOAT)));
+
+  initCuda<1><<<gridSize(countA, THREAD_BLOCK_SIZE), THREAD_BLOCK_SIZE>>>(
+      *a, INIT_A, countA);
+  initCuda<1><<<gridSize(countB, THREAD_BLOCK_SIZE), THREAD_BLOCK_SIZE>>>(
+      *b, INIT_B, countB);
+  GPU_ERROR(cudaGetLastError());
+  GPU_ERROR(cudaDeviceSynchronize());
+}
+
 static void copyToHost(TBB_FLOAT *dst, const TBB_FLOAT *src, const size_t N) {
   GPU_ERROR(cudaMemcpy(dst, src, N * sizeof(TBB_FLOAT), cudaMemcpyDeviceToHost));
 }
@@ -610,6 +627,37 @@ static void validateOnHost(const VectorsType vec, const size_t N) {
 }
 
 void runBenchmarks(VectorsType vec, const size_t N) {
+  if (BenchmarkType != WS) {
+    if (TargetTime > 0.0 || FixedReps > 0) {
+      fprintf(stderr, "Options -T and -r are not supported with -m l1, l2 "
+                      "and sweep\n");
+      exit(EXIT_FAILURE);
+    }
+    // Every sweep measurement is repeated GPU_INCACHE_REPS times
+    Iterations = GPU_INCACHE_REPS;
+    freeTimer();
+    allocateTimer();
+
+    printf(HLINE);
+    printf("Running GPU sweep, %zu repetitions per measurement\n", Iterations);
+    printf(HLINE);
+
+    switch (BenchmarkType) {
+    case GPU_L1:
+      runGPUL1Sweep(vec);
+      break;
+    case GPU_L2:
+      runGPUL2Sweep(vec);
+      break;
+    case GPU_SWEEP:
+      runGPUSweep(vec, N);
+      break;
+    default:;
+    }
+    freeTimer();
+    exit(EXIT_SUCCESS);
+  }
+
   if (TargetTime > 0.0) {
     calibrateReps(vec.a, vec.b, vec.c, vec.d, N);
     // calibration modified the arrays

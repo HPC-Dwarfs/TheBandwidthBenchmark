@@ -6,6 +6,8 @@
 #define __PROFILER_H_
 #include <stddef.h>
 
+#include "util.h"
+
 #ifdef _OPENMP
 #include "likwid-marker.h"
 
@@ -44,5 +46,15 @@ extern void profilerPrint(size_t N);
 extern void profilerOpenFile(int region);
 extern void profilerCloseFile(void);
 extern void profilerPrintLine(size_t N, size_t iter, int kernel);
+
+#ifdef _GPU
+// Pseudo regions for the GPU cache sweeps, used instead of a RegionType
+#define GPU_REGION_L1 -1
+#define GPU_REGION_L2 -2
+extern void gpuProfilerOpenFile(int region, const char *label);
+extern void gpuProfilerPrintLine(
+    size_t N, size_t iter, int threadBlockSize, int numThreadBlocks, int region);
+extern void gpuProfilerCloseFile(void);
+#endif
 
 #endif // __PROFILER_H

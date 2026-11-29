@@ -229,3 +229,99 @@ void profilerPrint(const size_t N)
 
   LIKWID_MARKER_CLOSE;
 }
+
+#ifdef _GPU
+// Output files of the GPU sweeps (-m l1, l2, sweep). region is a RegionType
+// for the per-kernel launch configuration sweep, or GPU_REGION_L1/L2 with the
+// file name given by label for the cache sweeps.
+void gpuProfilerOpenFile(const int region, const char *label)
+{
+  char filename[MAXSTRLEN];
+  const char *name = (region >= 0) ? Regions[region].label : label;
+  const int hasFlops = (region >= 0) && (Regions[region].flops > 0);
+
+  snprintf(filename, MAXSTRLEN, "%s/%s.dat", DataDirectory, name);
+  ProfilerFile = fopen(filename, "w");
+  if (ProfilerFile == NULL) {
+    perror("Error opening GPU profiler file");
+    exit(EXIT_FAILURE);
+  }
+
+  FPRINTF(ProfilerFile, "# GPU Sweep: %s (%s precision)\n", name, PRECISION_NAME);
+  if (hasFlops) {
+    FPRINTF(ProfilerFile,
+        "# N  DatasetSize(MB)  Rate(GB/s)  Rate(GFlop/s)  ThreadBlockSize  "
+        "NumThreadBlocks  Avg_time(s)  Min_time(s)  Max_time(s)\n");
+  } else {
+    FPRINTF(ProfilerFile,
+        "# N  DatasetSize(MB)  Rate(GB/s)  ThreadBlockSize  NumThreadBlocks  "
+        "Avg_time(s)  Min_time(s)  Max_time(s)\n");
+  }
+
+  printf("Measuring GPU kernel %s\n", name);
+}
+
+// Columns: for a RegionType, threadBlockSize and numThreadBlocks are the block
+// size and blocks per SM. For GPU_REGION_L1, N is the per-block working set,
+// iter the inner repetitions and numThreadBlocks the grid size. For
+// GPU_REGION_L2, N is the buffer size, iter the grid size and numThreadBlocks
+// the number of distinct blocks the buffer is split into.
+void gpuProfilerPrintLine(const size_t N,
+    const size_t iter,
+    const int threadBlockSize,
+    const int numThreadBlocks,
+    const int region)
+{
+  double avgtime, maxtime, mintime;
+  computeStats(&avgtime, &maxtime, &mintime, region >= 0 ? region : 0);
+
+  double dataset, rate;
+
+  if (region >= 0) {
+    dataset = (double)Regions[region].words * sizeof(TBB_FLOAT) * (double)N;
+    rate    = dataset / mintime;
+  } else if (region == GPU_REGION_L2) {
+    dataset = (double)N * sizeof(TBB_FLOAT);
+    rate    = ((double)N / numThreadBlocks) * sizeof(TBB_FLOAT) * (double)iter / mintime;
+  } else {
+    dataset = 2.0 * sizeof(TBB_FLOAT) * (double)N;
+    rate    = dataset * (double)iter * (double)numThreadBlocks / mintime;
+  }
+
+  if (region >= 0 && Regions[region].flops > 0) {
+    const double flops = (double)Regions[region].flops * (double)N;
+    FPRINTF(ProfilerFile,
+        "%zu %11.3f %11.2f %11.2f %15d %15d %12.6f  %12.6f  %12.6f\n",
+        N,
+        MILLIONTH * dataset,
+        BILLIONTH * rate,
+        BILLIONTH * flops / mintime,
+        threadBlockSize,
+        numThreadBlocks,
+        avgtime,
+        mintime,
+        maxtime);
+  } else {
+    FPRINTF(ProfilerFile,
+        "%zu %11.3f %11.2f %15d %15d %12.6f  %12.6f  %12.6f\n",
+        N,
+        MILLIONTH * dataset,
+        BILLIONTH * rate,
+        threadBlockSize,
+        numThreadBlocks,
+        avgtime,
+        mintime,
+        maxtime);
+  }
+}
+
+void gpuProfilerCloseFile(void)
+{
+  if (ProfilerFile != NULL) {
+    if (fclose(ProfilerFile) != 0) {
+      perror("Error closing GPU profiler file");
+    }
+    ProfilerFile = NULL;
+  }
+}
+#endif

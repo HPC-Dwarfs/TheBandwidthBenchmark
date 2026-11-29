@@ -24,7 +24,13 @@ extern double sdaxpy(TBB_FLOAT *a, const TBB_FLOAT *b, const TBB_FLOAT *c, size_
 extern void runBenchmarks(VectorsType vec, size_t N);
 extern void validateResults(VectorsType vec, size_t N, size_t iter);
 
-#ifndef _GPU
+#ifdef _GPU
+extern void reinitSweepBuffers(
+    TBB_FLOAT **a, size_t countA, TBB_FLOAT **b, size_t countB);
+extern void runGPUSweep(VectorsType vec, size_t N);
+extern void runGPUL1Sweep(VectorsType vec);
+extern void runGPUL2Sweep(VectorsType vec);
+#else
 extern double initSeq(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
 extern double updateSeq(TBB_FLOAT *a, TBB_FLOAT scalar, size_t N, size_t iter);
 extern double sumSeq(TBB_FLOAT *a, size_t N, size_t iter);

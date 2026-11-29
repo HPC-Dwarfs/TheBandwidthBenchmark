@@ -84,6 +84,8 @@ make.
 TOOLCHAIN ?= GCC
 ENABLE_OPENMP ?= true
 ENABLE_LIKWID ?= false
+# Floating point precision of the benchmark arrays: DP (double) or SP (single)
+DATA_TYPE ?= DP
 
 #Feature options
 # 4GB dataset for desktop systems
@@ -99,6 +101,11 @@ OPTIONS +=  -DARRAY_ALIGNMENT=64
 #OPTIONS +=  -DVERBOSE_DATASIZE
 #OPTIONS +=  -DVERBOSE_TIMER
 ```
+
+`DATA_TYPE` selects double (`DP`, default) or single (`SP`) precision arrays
+for CPU and GPU builds. `SIZE` is a number of elements, so an `SP` build with
+the same `SIZE` uses half the memory; `-s` is always in GB. `AVX512_INTRINSICS`
+is only available for `DP`. Run `make distclean` after changing `DATA_TYPE`.
 
 The verbosity options enable detailed output about affinity settings, allocation
 sizes, and timer resolution. If you uncomment `-DVERBOSE_AFFINITY` the processor
@@ -168,6 +175,7 @@ tuned to optimize performance on different NVIDIA GPU architectures.
 TOOLCHAIN ?= NVCC
 ENABLE_OPENMP ?= false
 ENABLE_LIKWID ?= false
+DATA_TYPE ?= DP
 
 OPTIONS  =  -DSIZE=120000000ull
 OPTIONS +=  -DNTIMES=10
@@ -221,7 +229,7 @@ To run the benchmark call:
 | Option | Argument     | Description                                                                                                                 |
 | ------ | ------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `-h`   | —            | Show help text.                                                                                                             |
-| `-m`   | `<type>`     | _(CPU only)_ Benchmark type. Valid values:<br>• `ws` — Worksharing (default)<br>• `tp` — Throughput<br>• `seq` — Sequential |
+| `-m`   | `<type>`     | Benchmark type. CPU builds:<br>• `ws` — Worksharing (default)<br>• `tp` — Throughput<br>• `seq` — Sequential<br>GPU builds:<br>• `ws` — Fixed size run (default)<br>• `l1` — L1 cache sweep<br>• `l2` — L2 cache sweep<br>• `sweep` — Sweep over thread block sizes and thread blocks per SM |
 | `-s`   | `<long int>` | Size (in GB) of the allocated vectors.                                                                                      |
 | `-n`   | `<long int>` | Number of iterations.                                                                                                       |
 | `-i`   | `<type>`     | Data initialization type. Valid values:<br>• `constant` (default) <br>• `random`                                            |
@@ -254,9 +262,31 @@ reported times are then the duration of the complete region (all repetitions),
 and the bandwidth accounts for all repetitions. A `Reps` column is added to the
 output. Timing on the GPU uses CUDA/HIP events.
 
+### GPU sweep modes
+
+The GPU-specific modes write their results to the `./dat` directory, one line
+per measurement, each repeated 50 times (the minimum time is used for the
+rate). `-T` and `-r` cannot be combined with these modes.
+
+* `-m l1`: L1 cache bandwidth. One thread block of 512 threads per SM
+  repeatedly reads a per-block working set growing from 8 KB to over 200 MB
+  (`dat/L1.dat`). Takes several minutes.
+* `-m l2`: L2 cache bandwidth. A large grid reads a shared buffer growing
+  from below 1 MB to several GB, so the data shows the transition from L2 to
+  device memory (`dat/L2.dat`). Needs up to about 2.6 GB (DP) of device memory
+  in addition to the benchmark arrays.
+* `-m sweep`: runs all streaming kernels with the data set size given by
+  `SIZE`/`-s` for every thread block size (steps of 64) and every possible
+  number of thread blocks per SM (one file per kernel, e.g. `dat/Triad.dat`).
+  The blocks per SM limit is enforced via dynamic shared memory and does not
+  apply to `sum`.
+
+The L1 and L2 kernels are based on
+[gpu-benches](https://github.com/te42kyfo/gpu-benches).
+
 ---
 
-### Sequential vs Throughput mode: Sweeping over a range of problem size
+### (CPU only) Sequential vs Throughput mode: Sweeping over a range of problem size
 
 Apart from the default parallel work sharing mode with fixed problem size
 TheBandwidthBenchmark also supports two modes with varying problem sizes:

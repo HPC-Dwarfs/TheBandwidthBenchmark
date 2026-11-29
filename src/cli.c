@@ -46,6 +46,7 @@ void parseArguments(int argc, char **argv)
     case 'm': {
       if (strcmp(optarg, "ws") == 0) {
         BenchmarkType = WS;
+#ifndef _GPU
       } else if (strcmp(optarg, "tp") == 0) {
         BenchmarkType = TP;
         Sequential    = false;
@@ -53,9 +54,21 @@ void parseArguments(int argc, char **argv)
         BenchmarkType = SQ;
         Sequential    = true;
       } else {
-        printf("Unknown bench type %s\n", optarg);
+        printf("Unknown bench type %s. Use: ws, tp, seq\n", optarg);
         exit(EXIT_FAILURE);
       }
+#else
+      } else if (strcmp(optarg, "l1") == 0) {
+        BenchmarkType = GPU_L1;
+      } else if (strcmp(optarg, "l2") == 0) {
+        BenchmarkType = GPU_L2;
+      } else if (strcmp(optarg, "sweep") == 0) {
+        BenchmarkType = GPU_SWEEP;
+      } else {
+        printf("Unknown GPU bench type %s. Use: ws, l1, l2, sweep\n", optarg);
+        exit(EXIT_FAILURE);
+      }
+#endif
       break;
     }
 
